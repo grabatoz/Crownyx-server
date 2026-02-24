@@ -1,0 +1,117 @@
+import {
+  Controller,
+  Get,
+  Post,
+  Body,
+  Patch,
+  Param,
+  Delete,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
+import { ProductsService } from './products.service';
+import { CreateProductDto } from './dto/create-product.dto';
+import { UpdateProductDto } from './dto/update-product.dto';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { Roles } from '../auth/decorators/roles.decorator';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { UserRole } from '@prisma/client';
+
+@Controller('products')
+export class ProductsController {
+  constructor(private readonly productsService: ProductsService) {}
+
+  @Post()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.EDITOR)
+  create(
+    @Body() createProductDto: CreateProductDto,
+    @CurrentUser() user?: { id: string; email?: string; firstName?: string; lastName?: string },
+  ) {
+    return this.productsService.create(createProductDto, user);
+  }
+
+  /** CMS: list ALL products (ignores catalogue isActive) */
+  @Get('admin')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.EDITOR)
+  findAllAdmin(
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+    @Query('catalogueId') catalogueId?: string,
+    @Query('status') status?: string,
+    @Query('search') search?: string,
+    @Query('isFeatured') isFeatured?: string,
+  ) {
+    return this.productsService.findAll({
+      page: page ? Number.parseInt(page, 10) : undefined,
+      limit: limit ? Number.parseInt(limit, 10) : undefined,
+      catalogueId,
+      status,
+      search,
+      isFeatured: isFeatured === 'true' ? true : undefined,
+      isAdmin: true,
+    });
+  }
+
+  /** Public: list products (hides products of disabled catalogues) */
+  @Get()
+  findAll(
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+    @Query('catalogueId') catalogueId?: string,
+    @Query('status') status?: string,
+    @Query('search') search?: string,
+    @Query('isFeatured') isFeatured?: string,
+  ) {
+    return this.productsService.findAll({
+      page: page ? Number.parseInt(page, 10) : undefined,
+      limit: limit ? Number.parseInt(limit, 10) : undefined,
+      catalogueId,
+      status,
+      search,
+      isFeatured: isFeatured === 'true' ? true : undefined,
+      isAdmin: false,
+    });
+  }
+
+  /** CMS: get single product (ignores catalogue isActive) */
+  @Get('admin/:id')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.EDITOR)
+  findOneAdmin(@Param('id') id: string) {
+    return this.productsService.findOne(id, true);
+  }
+
+  /** Public: get single product (hides if catalogue is disabled) */
+  @Get(':id')
+  findOne(@Param('id') id: string) {
+    return this.productsService.findOne(id, false);
+  }
+
+  @Patch(':id')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.EDITOR)
+  update(
+    @Param('id') id: string,
+    @Body() updateProductDto: UpdateProductDto,
+    @CurrentUser() user?: { id: string; email?: string; firstName?: string; lastName?: string },
+  ) {
+    return this.productsService.update(id, updateProductDto, user);
+  }
+
+  @Delete(':id')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN)
+  remove(@Param('id') id: string) {
+    return this.productsService.remove(id);
+  }
+
+  @Post(':id/duplicate')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.EDITOR)
+  duplicate(@Param('id') id: string) {
+    return this.productsService.duplicate(id);
+  }
+}

@@ -1,0 +1,174 @@
+import { Injectable } from '@nestjs/common';
+import { PrismaService } from '../common/prisma/prisma.service';
+import { UpdateSettingsDto } from './dto/update-settings.dto';
+import { UpdateBrandingDto } from './dto/update-branding.dto';
+
+const DEFAULT_WHY_CHOOSE_FEATURES = [
+  {
+    icon: 'zap',
+    title: 'Advanced Technology',
+    description: 'Cutting-edge innovation for superior performance.',
+  },
+  {
+    icon: 'sparkles',
+    title: 'Premium Quality',
+    description: 'Built with the finest materials and craftsmanship.',
+  },
+  {
+    icon: 'shield',
+    title: 'Expert Support',
+    description: '24/7 dedicated customer service and technical assistance.',
+  },
+  {
+    icon: 'globe',
+    title: 'Global Warranty',
+    description: 'Comprehensive warranty coverage worldwide.',
+  },
+];
+
+const DEFAULT_BRANDING = {
+  logo: null as string | null,
+  navbarBackgroundType: 'solid' as const,
+  navbarBackgroundImage: null as string | null,
+  navbarBackgroundSolid: '#ffffff',
+  navbarBackgroundGradient: 'linear-gradient(90deg, #ffffff 0%, #f3f4f6 100%)',
+  navbarIconColor: '#1f2937',
+  whyChooseTitle: 'Why Choose Our Products' as string | null,
+  whyChooseSubtitle: 'Discover what makes our products stand out from the competition.' as
+    | string
+    | null,
+  whyChooseFeatures: DEFAULT_WHY_CHOOSE_FEATURES,
+};
+
+@Injectable()
+export class SettingsService {
+  constructor(private prisma: PrismaService) {}
+
+  async getSettings() {
+    let settings = await this.prisma.siteSettings.findFirst();
+
+    if (!settings) {
+      // Create default settings if none exist
+      settings = await this.prisma.siteSettings.create({
+        data: {
+          siteName: 'Crown Excel Trading',
+          currency: 'AED',
+          defaultLanguage: 'en',
+        },
+      });
+    }
+
+    return settings;
+  }
+
+  async update(updateSettingsDto: UpdateSettingsDto) {
+    let settings = await this.prisma.siteSettings.findFirst();
+
+    const data: any = { ...updateSettingsDto };
+
+    // Handle social links separately
+    if (updateSettingsDto.socialLinks) {
+      data.facebook = updateSettingsDto.socialLinks.facebook;
+      data.instagram = updateSettingsDto.socialLinks.instagram;
+      data.twitter = updateSettingsDto.socialLinks.twitter;
+      data.linkedin = updateSettingsDto.socialLinks.linkedin;
+      delete data.socialLinks;
+    }
+
+    if (settings) {
+      settings = await this.prisma.siteSettings.update({
+        where: { id: settings.id },
+        data,
+      });
+    } else {
+      settings = await this.prisma.siteSettings.create({
+        data: {
+          ...data,
+          siteName: data.siteName || 'Crown Excel Trading',
+          currency: data.currency || 'AED',
+          defaultLanguage: data.defaultLanguage || 'en',
+        },
+      });
+    }
+
+    return settings;
+  }
+
+  async getBranding() {
+    let settings = await this.prisma.siteSettings.findFirst();
+
+    if (!settings) {
+      settings = await this.prisma.siteSettings.create({
+        data: {
+          siteName: 'Crown Excel Trading',
+          currency: 'AED',
+          defaultLanguage: 'en',
+        },
+      });
+    }
+
+    const rawFeatures = settings.whyChooseFeatures as unknown;
+    const whyChooseFeatures =
+      Array.isArray(rawFeatures) && rawFeatures.length === 4
+        ? rawFeatures.map((f: { icon?: unknown; title?: unknown; description?: unknown }) => ({
+            icon: typeof f?.icon === 'string' ? f.icon : '',
+            title: typeof f?.title === 'string' ? f.title : '',
+            description: typeof f?.description === 'string' ? f.description : '',
+          }))
+        : DEFAULT_BRANDING.whyChooseFeatures;
+
+    return {
+      logo: settings.logo ?? DEFAULT_BRANDING.logo,
+      navbarBackgroundType:
+        (settings.navbarBackgroundType as 'image' | 'solid' | 'gradient') ??
+        DEFAULT_BRANDING.navbarBackgroundType,
+      navbarBackgroundImage:
+        settings.navbarBackgroundImage ?? DEFAULT_BRANDING.navbarBackgroundImage,
+      navbarBackgroundSolid:
+        settings.navbarBackgroundSolid ?? DEFAULT_BRANDING.navbarBackgroundSolid,
+      navbarBackgroundGradient:
+        settings.navbarBackgroundGradient ?? DEFAULT_BRANDING.navbarBackgroundGradient,
+      navbarIconColor: settings.navbarIconColor ?? DEFAULT_BRANDING.navbarIconColor,
+      whyChooseTitle: settings.whyChooseTitle ?? DEFAULT_BRANDING.whyChooseTitle,
+      whyChooseSubtitle: settings.whyChooseSubtitle ?? DEFAULT_BRANDING.whyChooseSubtitle,
+      whyChooseFeatures,
+    };
+  }
+
+  async updateBranding(dto: UpdateBrandingDto) {
+    let settings = await this.prisma.siteSettings.findFirst();
+
+    if (!settings) {
+      settings = await this.prisma.siteSettings.create({
+        data: {
+          siteName: 'Crown Excel Trading',
+          currency: 'AED',
+          defaultLanguage: 'en',
+        },
+      });
+    }
+
+    const data: Record<string, unknown> = {};
+    if (dto.logo !== undefined) data.logo = dto.logo;
+    if (dto.navbarBackgroundType !== undefined)
+      data.navbarBackgroundType = dto.navbarBackgroundType;
+    if (dto.navbarBackgroundImage !== undefined)
+      data.navbarBackgroundImage = dto.navbarBackgroundImage;
+    if (dto.navbarBackgroundSolid !== undefined)
+      data.navbarBackgroundSolid = dto.navbarBackgroundSolid;
+    if (dto.navbarBackgroundGradient !== undefined)
+      data.navbarBackgroundGradient = dto.navbarBackgroundGradient;
+    if (dto.navbarIconColor !== undefined) data.navbarIconColor = dto.navbarIconColor;
+    if (dto.whyChooseTitle !== undefined) data.whyChooseTitle = dto.whyChooseTitle;
+    if (dto.whyChooseSubtitle !== undefined) data.whyChooseSubtitle = dto.whyChooseSubtitle;
+    if (dto.whyChooseFeatures !== undefined)
+      data.whyChooseFeatures = dto.whyChooseFeatures as object;
+
+    await this.prisma.siteSettings.update({
+      where: { id: settings.id },
+      data,
+    });
+
+    return this.getBranding();
+  }
+}
