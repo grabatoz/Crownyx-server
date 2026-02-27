@@ -20,6 +20,7 @@ import { CarouselModule } from './carousel/carousel.module';
 import { CatalogueModule } from './catalogue/catalogue.module';
 import { ActivityModule } from './activity/activity.module';
 import { AnalyticsModule } from './analytics/analytics.module';
+import { MailModule } from './mail/mail.module';
 
 @Module({
   imports: [
@@ -27,6 +28,7 @@ import { AnalyticsModule } from './analytics/analytics.module';
       isGlobal: true,
       envFilePath: '.env',
     }),
+    MailModule,
     PrismaModule,
     AuthModule,
     UsersModule,

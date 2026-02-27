@@ -2,16 +2,18 @@ import {
   Injectable,
   UnauthorizedException,
   BadRequestException,
-  NotFoundException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import * as bcrypt from 'bcrypt';
 import { PrismaService } from '../common/prisma/prisma.service';
+import { MailService } from '../mail/mail.service';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
+
+const RESET_TOKEN_PURPOSE = 'password-reset';
 
 @Injectable()
 export class AuthService {
@@ -19,6 +21,7 @@ export class AuthService {
     private prisma: PrismaService,
     private jwtService: JwtService,
     private configService: ConfigService,
+    private mailService: MailService,
   ) {}
 
   async login(loginDto: LoginDto) {
@@ -107,19 +110,54 @@ export class AuthService {
     });
 
     if (!user) {
-      // Don't reveal if user exists
       return { message: 'If the email exists, a reset link has been sent' };
     }
 
-    // In production, generate a reset token and send email
-    // For now, just return success message
+    const token = this.jwtService.sign(
+      { sub: user.id, purpose: RESET_TOKEN_PURPOSE },
+      { expiresIn: '1h' },
+    );
+
+    const baseUrl =
+      this.configService.get<string>('PASSWORD_RESET_URL') ||
+      this.configService.get<string>('FRONTEND_URL') ||
+      'http://localhost:5173';
+    const resetLink = `${baseUrl.replace(/\/$/, '')}/reset-password?token=${token}`;
+
+    try {
+      await this.mailService.sendPasswordResetEmail(user.email, resetLink);
+    } catch {
+      throw new BadRequestException('Failed to send reset email. Please try again later.');
+    }
+
     return { message: 'If the email exists, a reset link has been sent' };
   }
 
   async resetPassword(resetPasswordDto: ResetPasswordDto) {
-    // In production, validate token and reset password
-    // For now, this is a placeholder
-    throw new BadRequestException('Password reset not fully implemented');
+    let payload: { sub: string; purpose?: string };
+    try {
+      payload = this.jwtService.verify(resetPasswordDto.token);
+    } catch {
+      throw new BadRequestException('Invalid or expired reset link. Please request a new one.');
+    }
+    if (payload.purpose !== RESET_TOKEN_PURPOSE) {
+      throw new BadRequestException('Invalid reset token');
+    }
+
+    const user = await this.prisma.user.findUnique({
+      where: { id: payload.sub },
+    });
+    if (!user || !user.isActive) {
+      throw new BadRequestException('Invalid or expired reset link');
+    }
+
+    const hashedPassword = await bcrypt.hash(resetPasswordDto.password, 10);
+    await this.prisma.user.update({
+      where: { id: user.id },
+      data: { password: hashedPassword },
+    });
+
+    return { message: 'Password has been reset successfully' };
   }
 
   async validateUser(userId: string) {

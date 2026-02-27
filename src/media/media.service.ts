@@ -1,5 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../common/prisma/prisma.service';
+import { unlink } from 'fs/promises';
+import { join } from 'path';
 
 @Injectable()
 export class MediaService {
@@ -61,7 +63,31 @@ export class MediaService {
       },
     });
 
-    return media;
+    return { id: media.id, url: media.url };
+  }
+
+  async removeByUrl(url: string) {
+    if (!url || typeof url !== 'string') {
+      throw new NotFoundException('Media not found');
+    }
+    // Normalize: extract path from full URL (http://host/uploads/file.png) or use as-is (/uploads/file.png)
+    let path = url.trim();
+    if (path.startsWith('http://') || path.startsWith('https://')) {
+      try {
+        const urlObj = new URL(path);
+        path = urlObj.pathname;
+      } catch {
+        path = path.replace(/^https?:\/\/[^/]+/, '');
+      }
+    }
+    if (!path.startsWith('/')) path = '/' + path;
+    const media = await this.prisma.media.findFirst({
+      where: { url: path },
+    });
+    if (!media) {
+      throw new NotFoundException('Media not found');
+    }
+    return this.remove(media.id);
   }
 
   async remove(id: string) {
@@ -71,6 +97,26 @@ export class MediaService {
 
     if (!media) {
       throw new NotFoundException('Media not found');
+    }
+
+    // Remove file from storage first (url: /uploads/file.png or full URL)
+    let relativePath = media.url;
+    if (relativePath.startsWith('http://') || relativePath.startsWith('https://')) {
+      try {
+        const urlObj = new URL(relativePath);
+        relativePath = urlObj.pathname;
+      } catch {
+        relativePath = relativePath.replace(/^https?:\/\/[^/]+/, '');
+      }
+    }
+    if (relativePath.startsWith('/')) relativePath = relativePath.slice(1);
+    if (relativePath.startsWith('uploads/')) {
+      const filePath = join(process.cwd(), relativePath);
+      try {
+        await unlink(filePath);
+      } catch {
+        // Ignore if file already missing
+      }
     }
 
     await this.prisma.media.delete({

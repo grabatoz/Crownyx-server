@@ -91,6 +91,13 @@ export class MediaController {
     return this.mediaService.create(file, url);
   }
 
+  @Delete('by-url')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.EDITOR)
+  removeByUrl(@Query('url') url: string) {
+    return this.mediaService.removeByUrl(url);
+  }
+
   @Delete(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN, UserRole.EDITOR)

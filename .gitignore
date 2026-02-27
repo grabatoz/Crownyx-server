@@ -39,8 +39,5 @@ lerna-debug.log*
 .env.local
 .env.*.local
 
-# GA4 service account key (contains secrets)
-ga4-service-account.json
-
 # User uploads (media library)
 /uploads
