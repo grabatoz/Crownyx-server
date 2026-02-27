@@ -2,6 +2,7 @@ import { Outlet, Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
 import {
   LayoutDashboard,
+  BookOpen,
   Package,
   FolderTree,
   Star,
@@ -27,6 +28,7 @@ const Layout = () => {
     { name: 'Categories', href: '/categories', icon: FolderTree },
     { name: 'Featured', href: '/featured', icon: Star },
     { name: 'Reviews', href: '/reviews', icon: MessageSquare },
+    { name: 'Catalogue', href: '/catalogue', icon: BookOpen },
     { name: 'Media', href: '/media', icon: Image },
     { name: 'Translations', href: '/translations', icon: Languages },
     { name: 'About Page', href: '/about', icon: Info },

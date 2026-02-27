@@ -24,10 +24,108 @@ export class WhyChooseFeatureDto {
   description: string;
 }
 
+export class StoreWorkingHoursDto {
+  @IsOptional()
+  @IsString()
+  monday?: string;
+
+  @IsOptional()
+  @IsString()
+  tuesday?: string;
+
+  @IsOptional()
+  @IsString()
+  wednesday?: string;
+
+  @IsOptional()
+  @IsString()
+  thursday?: string;
+
+  @IsOptional()
+  @IsString()
+  friday?: string;
+
+  @IsOptional()
+  @IsString()
+  saturday?: string;
+
+  @IsOptional()
+  @IsString()
+  sunday?: string;
+}
+
+export class StoreDto {
+  @IsString()
+  brandName: string;
+
+  @IsOptional()
+  @IsString()
+  logoUrl?: string;
+
+  @IsString()
+  locationName: string;
+
+  @IsString()
+  address: string;
+
+  @IsOptional()
+  @IsString()
+  directionsLink?: string;
+
+  @IsOptional()
+  @IsString()
+  phone?: string;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => StoreWorkingHoursDto)
+  workingHours?: StoreWorkingHoursDto;
+}
+
+export class SocialMediaDto {
+  @IsOptional()
+  @IsString()
+  facebook?: string | null;
+
+  @IsOptional()
+  @IsString()
+  linkedin?: string | null;
+
+  @IsOptional()
+  @IsString()
+  twitter?: string | null;
+}
+
 export class UpdateBrandingDto {
   @IsOptional()
   @IsString()
   logo?: string | null;
+
+  @IsOptional()
+  @IsString()
+  brochure?: string | null;
+
+  @IsOptional()
+  @IsString()
+  contactAddress?: string | null;
+
+  /** @deprecated Use contactAddress. Accepted for backward compatibility. */
+  @IsOptional()
+  @IsString()
+  address?: string | null;
+
+  @IsOptional()
+  @IsString()
+  contactPhone?: string | null;
+
+  @IsOptional()
+  @IsString()
+  contactEmail?: string | null;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => SocialMediaDto)
+  socialMedia?: SocialMediaDto | null;
 
   @IsOptional()
   @IsIn(['image', 'solid', 'gradient'])
@@ -68,4 +166,10 @@ export class UpdateBrandingDto {
   @ValidateNested({ each: true })
   @Type(() => WhyChooseFeatureDto)
   whyChooseFeatures?: WhyChooseFeatureDto[];
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => StoreDto)
+  stores?: StoreDto[] | null;
 }

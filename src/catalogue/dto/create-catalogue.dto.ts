@@ -34,10 +34,6 @@ export class CreateCatalogueDto {
   @IsEnum(['image', 'video'])
   mediaType?: 'image' | 'video';
 
-  @IsString()
-  @IsNotEmpty()
-  ctaLink: string;
-
   @IsOptional()
   @Type(() => Number)
   @IsInt()

@@ -9,7 +9,6 @@ import { AuthModule } from './auth/auth.module';
 import { UsersModule } from './users/users.module';
 import { ProductsModule } from './products/products.module';
 import { CategoriesModule } from './categories/categories.module';
-import { OrdersModule } from './orders/orders.module';
 import { ReviewsModule } from './reviews/reviews.module';
 import { FeaturedModule } from './featured/featured.module';
 import { SettingsModule } from './settings/settings.module';
@@ -20,6 +19,7 @@ import { DashboardModule } from './dashboard/dashboard.module';
 import { CarouselModule } from './carousel/carousel.module';
 import { CatalogueModule } from './catalogue/catalogue.module';
 import { ActivityModule } from './activity/activity.module';
+import { AnalyticsModule } from './analytics/analytics.module';
 
 @Module({
   imports: [
@@ -32,7 +32,6 @@ import { ActivityModule } from './activity/activity.module';
     UsersModule,
     ProductsModule,
     CategoriesModule,
-    OrdersModule,
     ReviewsModule,
     FeaturedModule,
     SettingsModule,
@@ -43,6 +42,7 @@ import { ActivityModule } from './activity/activity.module';
     CarouselModule,
     CatalogueModule,
     ActivityModule,
+    AnalyticsModule,
   ],
   controllers: [AppController],
   providers: [

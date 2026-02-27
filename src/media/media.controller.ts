@@ -8,6 +8,7 @@ import {
   UseGuards,
   UseInterceptors,
   UploadedFile,
+  BadRequestException,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { MediaService } from './media.service';
@@ -50,6 +51,20 @@ export class MediaController {
   @Roles(UserRole.ADMIN, UserRole.EDITOR)
   @UseInterceptors(
     FileInterceptor('file', {
+      fileFilter: (req, file, cb) => {
+        const allowedMimes = [
+          'image/jpeg',
+          'image/png',
+          'image/gif',
+          'image/webp',
+          'application/pdf',
+        ];
+        if (allowedMimes.includes(file.mimetype)) {
+          cb(null, true);
+        } else {
+          cb(new BadRequestException(`File type ${file.mimetype} not allowed. Use image (jpeg, png, gif, webp) or PDF.`), false);
+        }
+      },
       storage: diskStorage({
         destination: (req, file, cb) => {
           const uploadPath = join(process.cwd(), 'uploads');
@@ -65,7 +80,7 @@ export class MediaController {
         },
       }),
       limits: {
-        fileSize: 50 * 1024 * 1024, // 50MB
+        fileSize: 100 * 1024 * 1024, // 100MB
       },
     }),
   )

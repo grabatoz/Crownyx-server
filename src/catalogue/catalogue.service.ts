@@ -1,11 +1,25 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
 import { PrismaService } from '../common/prisma/prisma.service';
 import { AuditService } from '../activity/audit.service';
 import { CatalogueMediaType } from '@prisma/client';
 import { CreateCatalogueDto } from './dto/create-catalogue.dto';
 import { UpdateCatalogueDto } from './dto/update-catalogue.dto';
+import { BULK_IMPORT_MAX_ITEMS } from './dto/bulk-import-catalogue.dto';
 
 type AuditUser = { id: string; email?: string; firstName?: string; lastName?: string } | undefined;
+
+export interface BulkImportError {
+  index: number;
+  message: string;
+}
+
+export interface BulkImportResult {
+  created: number;
+  failed: number;
+  errors: BulkImportError[];
+}
 
 @Injectable()
 export class CatalogueService {
@@ -15,15 +29,40 @@ export class CatalogueService {
   ) {}
 
   /**
-   * Returns all active catalogue items ordered by displayOrder (public).
+   * Returns active catalogue items for landing page. Only includes items that have:
+   * 1. A non-empty cover image
+   * 2. At least one affiliated product
+   * Supports limit and offset for pagination.
    */
-  async getActiveItems() {
-    const items = await this.prisma.catalogueItem.findMany({
-      where: { isActive: true },
-      orderBy: { displayOrder: 'asc' },
-    });
+  async getActiveItems(query?: { limit?: number; offset?: number }) {
+    const limit = Math.min(100, Math.max(1, query?.limit ?? 50));
+    const offset = Math.max(0, query?.offset ?? 0);
 
-    return items.map((item) => this.toPublicResponse(item));
+    const where = {
+      isActive: true,
+      coverImage: { not: '' },
+      products: { some: {} },
+    };
+
+    const [items, total] = await Promise.all([
+      this.prisma.catalogueItem.findMany({
+        where,
+        orderBy: { displayOrder: 'asc' },
+        skip: offset,
+        take: limit,
+      }),
+      this.prisma.catalogueItem.count({ where }),
+    ]);
+
+    return {
+      data: items.map((item) => this.toPublicResponse(item)),
+      meta: {
+        total,
+        limit,
+        offset,
+        totalPages: Math.max(1, Math.ceil(total / limit)),
+      },
+    };
   }
 
   /**
@@ -114,6 +153,13 @@ export class CatalogueService {
   }
 
   async create(dto: CreateCatalogueDto, actor?: AuditUser) {
+    const existing = await this.prisma.catalogueItem.findFirst({
+      where: { title: { equals: dto.title.trim(), mode: 'insensitive' } },
+    });
+    if (existing) {
+      throw new BadRequestException(`Catalogue with title "${dto.title}" already exists`);
+    }
+
     const count = await this.prisma.catalogueItem.count();
     const displayOrder = dto.displayOrder ?? count;
     const mediaType =
@@ -127,7 +173,6 @@ export class CatalogueService {
         descriptionAr: dto.descriptionAr ?? null,
         coverImage: dto.coverImage,
         mediaType,
-        ctaLink: dto.ctaLink,
         displayOrder,
         isActive: dto.isActive ?? true,
         createdById: actor?.id,
@@ -151,6 +196,109 @@ export class CatalogueService {
       });
     }
     return this.toManagementResponse(item);
+  }
+
+  /**
+   * Bulk create catalogue items. Partial success: continues on validation/creation errors.
+   * Each failed item is recorded in the errors array with its 0-based index.
+   */
+  async bulkImport(
+    items: CreateCatalogueDto[],
+    actor?: AuditUser,
+  ): Promise<BulkImportResult> {
+    if (!Array.isArray(items)) {
+      throw new BadRequestException('Request body must be an array of catalogue items');
+    }
+    if (items.length > BULK_IMPORT_MAX_ITEMS) {
+      throw new BadRequestException(
+        `Cannot import more than ${BULK_IMPORT_MAX_ITEMS} items per request`,
+      );
+    }
+
+    const result: BulkImportResult = { created: 0, failed: 0, errors: [] };
+    const baseDisplayOrder = await this.prisma.catalogueItem.count();
+    const createdTitles = new Set<string>();
+
+    for (let i = 0; i < items.length; i++) {
+      const raw = items[i];
+      const dto = plainToInstance(CreateCatalogueDto, raw, {
+        enableImplicitConversion: true,
+      });
+
+      const validationErrors = await validate(dto);
+      if (validationErrors.length > 0) {
+        const messages = validationErrors.flatMap((e) =>
+          Object.values(e.constraints ?? {}),
+        );
+        result.failed++;
+        result.errors.push({ index: i, message: messages.join('; ') });
+        continue;
+      }
+
+      const titleKey = dto.title.trim().toLowerCase();
+      if (createdTitles.has(titleKey)) {
+        result.failed++;
+        result.errors.push({ index: i, message: 'Duplicate title (within same import)' });
+        continue;
+      }
+
+      const existingInDb = await this.prisma.catalogueItem.findFirst({
+        where: { title: { equals: dto.title.trim(), mode: 'insensitive' } },
+      });
+      if (existingInDb) {
+        result.failed++;
+        result.errors.push({ index: i, message: `Duplicate title: "${dto.title}" already exists` });
+        continue;
+      }
+
+      try {
+        const displayOrder =
+          dto.displayOrder !== undefined ? dto.displayOrder : baseDisplayOrder + i;
+        const mediaType =
+          dto.mediaType === 'video'
+            ? CatalogueMediaType.VIDEO
+            : CatalogueMediaType.IMAGE;
+
+        await this.prisma.catalogueItem.create({
+          data: {
+            title: dto.title,
+            titleAr: dto.titleAr ?? null,
+            description: dto.description ?? null,
+            descriptionAr: dto.descriptionAr ?? null,
+            coverImage: dto.coverImage,
+            mediaType,
+            displayOrder,
+            isActive: dto.isActive ?? true,
+            createdById: actor?.id,
+            updatedById: actor?.id,
+          },
+        });
+
+        createdTitles.add(titleKey);
+
+        if (actor?.id) {
+          await this.auditService.log({
+            entityType: 'catalogue',
+            entityId: '(bulk)',
+            action: 'CREATED',
+            userId: actor.id,
+            userEmail: actor.email,
+            entityLabel: dto.title,
+          });
+        }
+
+        result.created++;
+      } catch (err: any) {
+        result.failed++;
+        const msg =
+          err?.message ||
+          err?.meta?.cause ||
+          (typeof err === 'string' ? err : 'Unknown error');
+        result.errors.push({ index: i, message: String(msg) });
+      }
+    }
+
+    return result;
   }
 
   async update(id: string, dto: UpdateCatalogueDto, actor?: AuditUser) {
@@ -178,7 +326,6 @@ export class CatalogueService {
         ...(dto.descriptionAr !== undefined && { descriptionAr: dto.descriptionAr }),
         ...(dto.coverImage !== undefined && { coverImage: dto.coverImage }),
         ...(mediaType !== undefined && { mediaType }),
-        ...(dto.ctaLink !== undefined && { ctaLink: dto.ctaLink }),
         ...(dto.displayOrder !== undefined && { displayOrder: dto.displayOrder }),
         ...(dto.isActive !== undefined && { isActive: dto.isActive }),
         ...(actor?.id && { updatedById: actor.id }),
@@ -212,14 +359,14 @@ export class CatalogueService {
       throw new NotFoundException('Catalogue item not found');
     }
 
-    // Block deletion if catalogue still has linked products
+    // Allow delete only when all products have been removed or reassigned
     const productCount = await this.prisma.product.count({
       where: { catalogueId: id },
     });
 
     if (productCount > 0) {
       throw new BadRequestException(
-        `Cannot delete catalogue item with ${productCount} linked product(s). Remove or reassign them first.`,
+        `Cannot delete catalogue: it has ${productCount} linked product(s). Delete or reassign all products first.`,
       );
     }
 
@@ -251,7 +398,6 @@ export class CatalogueService {
     descriptionAr: string | null;
     coverImage: string;
     mediaType: CatalogueMediaType;
-    ctaLink: string;
   }) {
     return {
       id: row.id,
@@ -261,7 +407,6 @@ export class CatalogueService {
       descriptionAr: row.descriptionAr ?? null,
       coverImage: row.coverImage,
       mediaType: row.mediaType === CatalogueMediaType.IMAGE ? 'image' : 'video',
-      ctaLink: row.ctaLink,
     };
   }
 
@@ -273,7 +418,6 @@ export class CatalogueService {
     descriptionAr: string | null;
     coverImage: string;
     mediaType: CatalogueMediaType;
-    ctaLink: string;
     displayOrder: number;
     isActive: boolean;
     createdAt: Date;
@@ -296,7 +440,6 @@ export class CatalogueService {
       descriptionAr: row.descriptionAr ?? null,
       coverImage: row.coverImage,
       mediaType: row.mediaType === CatalogueMediaType.IMAGE ? 'image' : 'video',
-      ctaLink: row.ctaLink,
       displayOrder: row.displayOrder,
       isActive: row.isActive,
       productCount: row._count?.products ?? 0,

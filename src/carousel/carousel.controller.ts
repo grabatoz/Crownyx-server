@@ -9,6 +9,7 @@ import {
   Param,
   Query,
   UseGuards,
+  BadRequestException,
 } from '@nestjs/common';
 import { CarouselService } from './carousel.service';
 import { CarouselResponseDto } from './dto/carousel-response.dto';
@@ -63,6 +64,23 @@ export class CarouselController {
     @CurrentUser() user?: { id: string; email?: string; firstName?: string; lastName?: string },
   ) {
     return this.carouselService.create(dto, user);
+  }
+
+  /** CMS: bulk import carousel slides (JSON body: array or { slides: [...] }) */
+  @Post('slides/bulk-import')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.EDITOR)
+  bulkImport(
+    @Body() body: CreateCarouselSlideDto[] | { slides: CreateCarouselSlideDto[] },
+    @CurrentUser() user?: { id: string; email?: string; firstName?: string; lastName?: string },
+  ) {
+    const items = Array.isArray(body) ? body : body?.slides;
+    if (!items || !Array.isArray(items)) {
+      throw new BadRequestException(
+        'Request body must be an array of carousel slides or { "slides": [...] }',
+      );
+    }
+    return this.carouselService.bulkImport(items, user);
   }
 
   /** CMS: reorder slides (must be before :id routes) */

@@ -113,6 +113,7 @@ model Product {
   totalReviews        Int             @default(0)
   isFeatured          Boolean         @default(false)
   hasDetailPage       Boolean         @default(true)
+  ctaLink             String?         @map("cta_link") // Optional CTA URL for "View product", "Buy now", etc.
   status              ProductStatus   @default(DRAFT)
   slug                String          @unique
   createdAt           DateTime        @default(now())
@@ -175,8 +176,9 @@ model ProductAttribute {
 model ProductFeatureDetail {
   id          String   @id @default(uuid())
   productId   String
-  title       String
-  description String   @db.Text
+  mode        String   @default("imageText") @map("mode") // "imageText" | "imageOnly"
+  title       String?  @db.Text
+  description String?  @db.Text
   image       String?
   order       Int      @default(0)
   createdAt   DateTime @default(now())
@@ -347,10 +349,12 @@ model SiteSettings {
   navbarBackgroundSolid    String?  @map("navbar_background_solid")
   navbarBackgroundGradient String?  @map("navbar_background_gradient")
   navbarIconColor          String?  @map("navbar_icon_color")
+  brochure                 String?  @map("brochure") // URL of brochure PDF
   // Why Choose Our Products section
   whyChooseTitle          String?  @map("why_choose_title")
   whyChooseSubtitle        String?  @map("why_choose_subtitle")
   whyChooseFeatures        Json?    @map("why_choose_features") // array of { icon, title, description }
+  stores                   Json?    @map("stores") // array of in-store availability { brandName, logoUrl, locationName, address, directionsLink, phone, workingHours }
   createdAt                DateTime @default(now())
   updatedAt                DateTime @updatedAt
 
@@ -482,7 +486,6 @@ model CatalogueItem {
   descriptionAr  String?             @map("description_ar")
   coverImage     String              @map("cover_image")      // URL to image, GIF, or video
   mediaType      CatalogueMediaType  @default(IMAGE) @map("media_type")
-  ctaLink        String              @map("cta_link")
   displayOrder   Int                 @default(0) @map("display_order")
   isActive       Boolean             @default(true) @map("is_active")
   createdAt      DateTime            @default(now()) @map("created_at")

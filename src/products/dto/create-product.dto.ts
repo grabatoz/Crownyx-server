@@ -4,6 +4,7 @@ import {
   IsNumber,
   IsBoolean,
   IsArray,
+  IsIn,
   ValidateNested,
   Min,
   Max,
@@ -11,15 +12,22 @@ import {
 import { Type } from 'class-transformer';
 
 class FeatureDetailDto {
-  @IsString()
-  title: string;
-
-  @IsString()
-  description: string;
+  @IsOptional()
+  @IsIn(['imageText', 'imageOnly'], {
+    message: 'mode must be "imageText" or "imageOnly"',
+  })
+  mode?: 'imageText' | 'imageOnly';
 
   @IsOptional()
   @IsString()
-  image?: string;
+  title?: string | null;
+
+  @IsOptional()
+  @IsString()
+  description?: string | null;
+
+  @IsString()
+  image: string;
 
   @IsOptional()
   @IsNumber()
@@ -32,22 +40,6 @@ class SpecificationDto {
 
   @IsString()
   value: string;
-
-  @IsOptional()
-  @IsNumber()
-  order?: number;
-}
-
-class FeatureDto {
-  @IsString()
-  title: string;
-
-  @IsString()
-  description: string;
-
-  @IsOptional()
-  @IsString()
-  icon?: string;
 
   @IsOptional()
   @IsNumber()
@@ -100,6 +92,10 @@ export class CreateProductDto {
 
   @IsOptional()
   @IsString()
+  ctaLink?: string | null;
+
+  @IsOptional()
+  @IsString()
   status?: 'DRAFT' | 'PUBLISHED';
 
   @IsOptional()
@@ -123,10 +119,4 @@ export class CreateProductDto {
   @ValidateNested({ each: true })
   @Type(() => SpecificationDto)
   specifications?: SpecificationDto[];
-
-  @IsOptional()
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => FeatureDto)
-  features?: FeatureDto[];
 }

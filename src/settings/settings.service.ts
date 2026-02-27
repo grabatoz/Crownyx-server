@@ -38,6 +38,11 @@ const DEFAULT_BRANDING = {
     | string
     | null,
   whyChooseFeatures: DEFAULT_WHY_CHOOSE_FEATURES,
+  brochure: null as string | null,
+  contactAddress: null as string | null,
+  contactPhone: null as string | null,
+  contactEmail: null as string | null,
+  socialMedia: null as { facebook: string | null; linkedin: string | null; twitter: string | null } | null,
 };
 
 @Injectable()
@@ -132,6 +137,24 @@ export class SettingsService {
       whyChooseTitle: settings.whyChooseTitle ?? DEFAULT_BRANDING.whyChooseTitle,
       whyChooseSubtitle: settings.whyChooseSubtitle ?? DEFAULT_BRANDING.whyChooseSubtitle,
       whyChooseFeatures,
+      brochure: settings.brochure ?? DEFAULT_BRANDING.brochure,
+      contactAddress: settings.address ?? DEFAULT_BRANDING.contactAddress,
+      contactPhone: settings.contactPhone ?? DEFAULT_BRANDING.contactPhone,
+      contactEmail: settings.contactEmail ?? DEFAULT_BRANDING.contactEmail,
+      socialMedia:
+        (settings.facebook ?? '').trim() !== '' ||
+        (settings.linkedin ?? '').trim() !== '' ||
+        (settings.twitter ?? '').trim() !== ''
+          ? {
+              facebook: (settings.facebook ?? '').trim() || null,
+              linkedin: (settings.linkedin ?? '').trim() || null,
+              twitter: (settings.twitter ?? '').trim() || null,
+            }
+          : DEFAULT_BRANDING.socialMedia,
+      stores:
+        Array.isArray(settings.stores) && settings.stores.length > 0
+          ? (settings.stores as unknown[])
+          : null,
     };
   }
 
@@ -150,6 +173,18 @@ export class SettingsService {
 
     const data: Record<string, unknown> = {};
     if (dto.logo !== undefined) data.logo = dto.logo;
+    if (dto.brochure !== undefined) data.brochure = dto.brochure === '' ? null : dto.brochure;
+    const contactAddr = dto.contactAddress ?? dto.address;
+    if (contactAddr !== undefined) data.address = contactAddr === '' ? null : contactAddr;
+    if (dto.contactPhone !== undefined) data.contactPhone = dto.contactPhone === '' ? null : dto.contactPhone;
+    if (dto.contactEmail !== undefined) data.contactEmail = dto.contactEmail === '' ? null : dto.contactEmail;
+    if (dto.socialMedia !== undefined) {
+      const sm = dto.socialMedia;
+      const v = (x: string | null | undefined) => (x === '' || x == null ? null : x);
+      data.facebook = sm == null ? null : v(sm.facebook);
+      data.linkedin = sm == null ? null : v(sm.linkedin);
+      data.twitter = sm == null ? null : v(sm.twitter);
+    }
     if (dto.navbarBackgroundType !== undefined)
       data.navbarBackgroundType = dto.navbarBackgroundType;
     if (dto.navbarBackgroundImage !== undefined)
@@ -163,6 +198,7 @@ export class SettingsService {
     if (dto.whyChooseSubtitle !== undefined) data.whyChooseSubtitle = dto.whyChooseSubtitle;
     if (dto.whyChooseFeatures !== undefined)
       data.whyChooseFeatures = dto.whyChooseFeatures as object;
+    if (dto.stores !== undefined) data.stores = dto.stores as object;
 
     await this.prisma.siteSettings.update({
       where: { id: settings.id },

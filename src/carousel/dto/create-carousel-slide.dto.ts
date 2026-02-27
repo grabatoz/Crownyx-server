@@ -56,8 +56,9 @@ export class CreateCarouselSlideDto {
   @IsString()
   secondaryCtaLink?: string;
 
+  @IsOptional()
   @IsEnum(['image', 'video'])
-  mediaType: 'image' | 'video';
+  mediaType?: 'image' | 'video';
 
   @IsString()
   mediaUrl: string;

@@ -13,6 +13,7 @@ import Translations from './pages/Translations'
 import About from './pages/About'
 import Media from './pages/Media'
 import Reviews from './pages/Reviews'
+import Catalogue from './pages/Catalogue'
 import Layout from './components/layout/Layout'
 
 function App() {
@@ -40,6 +41,7 @@ function App() {
             <Route path="translations" element={<Translations />} />
             <Route path="about" element={<About />} />
             <Route path="media" element={<Media />} />
+            <Route path="catalogue" element={<Catalogue />} />
             <Route path="reviews" element={<Reviews />} />
           </Route>
         </Routes>

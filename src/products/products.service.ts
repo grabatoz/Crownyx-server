@@ -79,6 +79,9 @@ export class ProductsService {
         catalogueId: createProductDto.catalogueId,
         isFeatured: createProductDto.isFeatured || false,
         hasDetailPage: createProductDto.hasDetailPage ?? true,
+        ctaLink: createProductDto.ctaLink && String(createProductDto.ctaLink).trim() !== ''
+          ? String(createProductDto.ctaLink).trim()
+          : null,
         status: createProductDto.status || 'DRAFT',
         slug,
         createdById: actor?.id,
@@ -100,10 +103,11 @@ export class ProductsService {
         },
         featureDetails: {
           create: (createProductDto.featureDetails || []).map((fd) => ({
-            title: fd.title,
-            description: fd.description,
+            mode: fd.mode ?? 'imageText',
+            title: fd.title ?? null,
+            description: fd.description ?? null,
             image: fd.image,
-            order: fd.order || 0,
+            order: fd.order ?? 0,
           })),
         },
         specifications: {
@@ -113,14 +117,6 @@ export class ProductsService {
             order: spec.order || 0,
           })),
         },
-        features: {
-          create: (createProductDto.features || []).map((feature) => ({
-            title: feature.title,
-            description: feature.description,
-            icon: feature.icon,
-            order: feature.order || 0,
-          })),
-        },
       },
       include: {
         catalogue: true,
@@ -128,7 +124,6 @@ export class ProductsService {
         attributes: true,
         featureDetails: true,
         specifications: true,
-        features: true,
         createdBy: { select: { id: true, email: true, firstName: true, lastName: true } },
         updatedBy: { select: { id: true, email: true, firstName: true, lastName: true } },
         _count: { select: { reviews: true } },
@@ -170,6 +165,11 @@ export class ProductsService {
 
     if (query.status) {
       where.status = query.status as any;
+    }
+
+    // Public API: always filter by PUBLISHED only
+    if (!query.isAdmin) {
+      where.status = 'PUBLISHED';
     }
 
     if (query.isFeatured !== undefined) {
@@ -234,9 +234,6 @@ export class ProductsService {
         specifications: {
           orderBy: { order: 'asc' },
         },
-        features: {
-          orderBy: { order: 'asc' },
-        },
         reviews: {
           where: { status: 'APPROVED' },
           include: {
@@ -259,9 +256,14 @@ export class ProductsService {
       throw new NotFoundException('Product not found');
     }
 
-    // Public endpoints: hide products whose catalogue is disabled
-    if (!isAdmin && !product.catalogue.isActive) {
-      throw new NotFoundException('Product not found');
+    // Public endpoints: hide products whose catalogue is disabled or product not published
+    if (!isAdmin) {
+      if (!product.catalogue.isActive) {
+        throw new NotFoundException('Product not found');
+      }
+      if (product.status !== 'PUBLISHED') {
+        throw new NotFoundException('Product not found');
+      }
     }
 
     const audit = this.includeAuditUser(product);
@@ -293,6 +295,14 @@ export class ProductsService {
       slug = this.generateSlug(updateProductDto.name);
     }
 
+    // Normalize ctaLink: empty string -> null
+    const ctaLink =
+      updateProductDto.ctaLink !== undefined
+        ? updateProductDto.ctaLink && String(updateProductDto.ctaLink).trim() !== ''
+          ? String(updateProductDto.ctaLink).trim()
+          : null
+        : undefined;
+
     // Update product
     await this.prisma.product.update({
       where: { id },
@@ -307,6 +317,7 @@ export class ProductsService {
         catalogueId: updateProductDto.catalogueId,
         isFeatured: updateProductDto.isFeatured,
         hasDetailPage: updateProductDto.hasDetailPage,
+        ...(ctaLink !== undefined && { ctaLink }),
         status: updateProductDto.status,
         slug,
         updatedById: actor?.id,
@@ -365,10 +376,11 @@ export class ProductsService {
       await this.prisma.productFeatureDetail.createMany({
         data: updateProductDto.featureDetails.map((fd) => ({
           productId: id,
-          title: fd.title,
-          description: fd.description,
+          mode: fd.mode ?? 'imageText',
+          title: fd.title ?? null,
+          description: fd.description ?? null,
           image: fd.image,
-          order: fd.order || 0,
+          order: fd.order ?? 0,
         })),
       });
     }
@@ -385,23 +397,6 @@ export class ProductsService {
           label: spec.label,
           value: spec.value,
           order: spec.order || 0,
-        })),
-      });
-    }
-
-    // Update features if provided
-    if (updateProductDto.features) {
-      await this.prisma.productFeature.deleteMany({
-        where: { productId: id },
-      });
-
-      await this.prisma.productFeature.createMany({
-        data: updateProductDto.features.map((feature) => ({
-          productId: id,
-          title: feature.title,
-          description: feature.description,
-          icon: feature.icon,
-          order: feature.order || 0,
         })),
       });
     }
@@ -441,6 +436,7 @@ export class ProductsService {
         catalogueId: product.catalogueId,
         isFeatured: false,
         hasDetailPage: product.hasDetailPage,
+        ctaLink: product.ctaLink ?? null,
         status: 'DRAFT',
         slug: `${product.slug}-copy-${Date.now()}`,
       },
@@ -475,8 +471,9 @@ export class ProductsService {
       await this.prisma.productFeatureDetail.createMany({
         data: product.featureDetails.map((fd) => ({
           productId: newProduct.id,
-          title: fd.title,
-          description: fd.description,
+          mode: fd.mode ?? 'imageText',
+          title: fd.title ?? null,
+          description: fd.description ?? null,
           image: fd.image,
           order: fd.order,
         })),
@@ -491,19 +488,6 @@ export class ProductsService {
           label: spec.label,
           value: spec.value,
           order: spec.order,
-        })),
-      });
-    }
-
-    // Copy features
-    if (product.features.length > 0) {
-      await this.prisma.productFeature.createMany({
-        data: product.features.map((feature) => ({
-          productId: newProduct.id,
-          title: feature.title,
-          description: feature.description,
-          icon: feature.icon,
-          order: feature.order,
         })),
       });
     }

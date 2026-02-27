@@ -1,4 +1,6 @@
 import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
 import { PrismaService } from '../common/prisma/prisma.service';
 import { AuditService } from '../activity/audit.service';
 import { CarouselMediaType } from '@prisma/client';
@@ -7,7 +9,20 @@ import { SlideResponseDto } from './dto/slide-response.dto';
 import { CreateCarouselSlideDto } from './dto/create-carousel-slide.dto';
 import { UpdateCarouselSlideDto } from './dto/update-carousel-slide.dto';
 
+const BULK_IMPORT_MAX_SLIDES = 100;
+
 type AuditUser = { id: string; email?: string; firstName?: string; lastName?: string } | undefined;
+
+export interface BulkImportError {
+  index: number;
+  message: string;
+}
+
+export interface BulkImportResult {
+  created: number;
+  failed: number;
+  errors: BulkImportError[];
+}
 
 @Injectable()
 export class CarouselService {
@@ -112,7 +127,7 @@ export class CarouselService {
     const count = await this.prisma.carouselSlide.count();
     const displayOrder = dto.displayOrder ?? count;
     const mediaType =
-      dto.mediaType === 'image' ? CarouselMediaType.IMAGE : CarouselMediaType.VIDEO;
+      dto.mediaType === 'video' ? CarouselMediaType.VIDEO : CarouselMediaType.IMAGE;
 
     const slide = await this.prisma.carouselSlide.create({
       data: {
@@ -152,6 +167,92 @@ export class CarouselService {
       });
     }
     return this.toManagementResponse(slide);
+  }
+
+  /**
+   * Bulk create carousel slides. Partial success: continues on validation/creation errors.
+   */
+  async bulkImport(
+    items: CreateCarouselSlideDto[],
+    actor?: AuditUser,
+  ): Promise<BulkImportResult> {
+    if (!Array.isArray(items)) {
+      throw new BadRequestException('Request body must be an array of carousel slides');
+    }
+    if (items.length > BULK_IMPORT_MAX_SLIDES) {
+      throw new BadRequestException(
+        `Cannot import more than ${BULK_IMPORT_MAX_SLIDES} slides per request`,
+      );
+    }
+
+    const result: BulkImportResult = { created: 0, failed: 0, errors: [] };
+    const baseDisplayOrder = await this.prisma.carouselSlide.count();
+
+    for (let i = 0; i < items.length; i++) {
+      const raw = items[i];
+      const dto = plainToInstance(CreateCarouselSlideDto, raw, {
+        enableImplicitConversion: true,
+      });
+
+      const validationErrors = await validate(dto);
+      if (validationErrors.length > 0) {
+        const messages = validationErrors.flatMap((e) =>
+          Object.values(e.constraints ?? {}),
+        );
+        result.failed++;
+        result.errors.push({ index: i, message: messages.join('; ') });
+        continue;
+      }
+
+      try {
+        const displayOrder = dto.displayOrder ?? baseDisplayOrder + i;
+        const mediaType =
+          dto.mediaType === 'video' ? CarouselMediaType.VIDEO : CarouselMediaType.IMAGE;
+
+        await this.prisma.carouselSlide.create({
+          data: {
+            title: dto.title,
+            titleAr: dto.titleAr ?? null,
+            subTitle: dto.subTitle ?? null,
+            subTitleAr: dto.subTitleAr ?? null,
+            description: dto.description ?? null,
+            descriptionAr: dto.descriptionAr ?? null,
+            primaryCtaText: dto.primaryCtaText ?? null,
+            primaryCtaTextAr: dto.primaryCtaTextAr ?? null,
+            primaryCtaLink: dto.primaryCtaLink ?? null,
+            secondaryCtaText: dto.secondaryCtaText ?? null,
+            secondaryCtaTextAr: dto.secondaryCtaTextAr ?? null,
+            secondaryCtaLink: dto.secondaryCtaLink ?? null,
+            mediaType,
+            mediaUrl: dto.mediaUrl,
+            displayOrder,
+            isActive: dto.isActive ?? true,
+            createdById: actor?.id,
+            updatedById: actor?.id,
+          },
+        });
+
+        if (actor?.id) {
+          await this.auditService.log({
+            entityType: 'carousel',
+            entityId: '(bulk)',
+            action: 'CREATED',
+            userId: actor.id,
+            userEmail: actor.email,
+            entityLabel: dto.title,
+          });
+        }
+
+        result.created++;
+      } catch (err: any) {
+        result.failed++;
+        const msg =
+          err?.message || err?.meta?.cause || (typeof err === 'string' ? err : 'Unknown error');
+        result.errors.push({ index: i, message: String(msg) });
+      }
+    }
+
+    return result;
   }
 
   async update(id: string, dto: UpdateCarouselSlideDto, actor?: AuditUser) {

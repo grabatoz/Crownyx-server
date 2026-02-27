@@ -117,4 +117,22 @@ export const dashboardService = {
   getStats: () => api.get('/dashboard/stats'),
 }
 
+export const catalogueService = {
+  getAll: (params) => api.get('/catalogue', { params }),
+  getPublic: (params) => api.get('/catalogue/public', { params }),
+  getById: (id) => api.get(`/catalogue/public/${id}`),
+  create: (data) => api.post('/catalogue', data),
+  bulkImport: (items) => api.post('/catalogue/bulk-import', items),
+  bulkImportFile: (file) => {
+    const formData = new FormData()
+    formData.append('file', file)
+    return api.post('/catalogue/bulk-import/file', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    })
+  },
+  update: (id, data) => api.patch(`/catalogue/${id}`, data),
+  delete: (id) => api.delete(`/catalogue/${id}`),
+  reorder: (orderedIds) => api.patch('/catalogue/reorder', { orderedIds }),
+}
+
 export default api
