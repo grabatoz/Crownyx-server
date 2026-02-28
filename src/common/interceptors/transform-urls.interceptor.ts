@@ -7,6 +7,7 @@ import {
 import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
 import { ConfigService } from '@nestjs/config';
+import { Request } from 'express';
 
 /**
  * Recursively transforms relative /uploads/ URLs to absolute URLs
@@ -32,15 +33,25 @@ function transformValue(value: unknown, baseUrl: string): unknown {
   return value;
 }
 
+function getBaseUrl(config: ConfigService, req?: Request): string {
+  const fromEnv =
+    config.get<string>('APP_URL') || config.get<string>('BASE_URL');
+  if (fromEnv) return fromEnv;
+  if (req) {
+    const proto = req.get('x-forwarded-proto') || req.protocol || 'http';
+    const host = req.get('x-forwarded-host') || req.get('host') || 'localhost:3000';
+    return `${proto}://${host}`;
+  }
+  return 'http://localhost:3000';
+}
+
 @Injectable()
 export class TransformUrlsInterceptor implements NestInterceptor {
   constructor(private readonly configService: ConfigService) {}
 
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
-    const baseUrl =
-      this.configService.get<string>('APP_URL') ||
-      this.configService.get<string>('BASE_URL') ||
-      'http://localhost:3000';
+    const req = context.switchToHttp().getRequest<Request>();
+    const baseUrl = getBaseUrl(this.configService, req);
 
     return next.handle().pipe(
       map((data) => {
