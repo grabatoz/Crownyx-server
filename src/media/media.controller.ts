@@ -58,11 +58,15 @@ export class MediaController {
           'image/gif',
           'image/webp',
           'application/pdf',
+          'video/mp4',
+          'video/webm',
+          'video/ogg',
+          'video/quicktime', // .mov
         ];
         if (allowedMimes.includes(file.mimetype)) {
           cb(null, true);
         } else {
-          cb(new BadRequestException(`File type ${file.mimetype} not allowed. Use image (jpeg, png, gif, webp) or PDF.`), false);
+          cb(new BadRequestException(`File type ${file.mimetype} not allowed. Use image, video (mp4, webm, mov), or PDF.`), false);
         }
       },
       storage: diskStorage({

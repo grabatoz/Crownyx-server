@@ -13,6 +13,7 @@ import { ProductsService } from './products.service';
 import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { OptionalJwtAuthGuard } from '../auth/guards/optional-jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
@@ -84,10 +85,13 @@ export class ProductsController {
     return this.productsService.findOne(id, true);
   }
 
-  /** Public: get single product (hides if catalogue is disabled) */
+  /** Get single product: authenticated admin/editor see any status; public sees PUBLISHED only */
   @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.productsService.findOne(id, false);
+  @UseGuards(OptionalJwtAuthGuard)
+  findOne(@Param('id') id: string, @CurrentUser() user?: { role: UserRole }) {
+    const isAdmin =
+      user?.role === UserRole.ADMIN || user?.role === UserRole.EDITOR;
+    return this.productsService.findOne(id, isAdmin);
   }
 
   @Patch(':id')

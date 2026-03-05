@@ -75,6 +75,7 @@ export class ReviewsService {
         { customerName: { contains: term, mode: 'insensitive' } },
         { title: { contains: term, mode: 'insensitive' } },
         { comment: { contains: term, mode: 'insensitive' } },
+        { description: { contains: term, mode: 'insensitive' } },
       ];
     }
 
@@ -162,6 +163,7 @@ export class ReviewsService {
       }
     }
 
+    const reviewBody = dto.description ?? dto.comment;
     const row = await this.prisma.review.create({
       data: {
         productId: dto.productId ?? undefined,
@@ -169,8 +171,8 @@ export class ReviewsService {
         customerEmail: dto.customerEmail ?? undefined,
         rating: dto.rating,
         title: dto.title ?? undefined,
-        comment: dto.comment ?? undefined,
-        description: dto.description ?? undefined,
+        comment: reviewBody ?? undefined,
+        description: reviewBody ?? undefined,
         images: dto.images ?? [],
         status: dto.status ?? ReviewStatus.PENDING,
         createdById: actor?.id,
@@ -207,6 +209,12 @@ export class ReviewsService {
       }
     }
 
+    const reviewBody =
+      dto.description !== undefined
+        ? dto.description
+        : dto.comment !== undefined
+          ? dto.comment
+          : undefined;
     const row = await this.prisma.review.update({
       where: { id },
       data: {
@@ -217,9 +225,9 @@ export class ReviewsService {
         }),
         ...(dto.rating !== undefined && { rating: dto.rating }),
         ...(dto.title !== undefined && { title: dto.title ?? null }),
-        ...(dto.comment !== undefined && { comment: dto.comment ?? null }),
-        ...(dto.description !== undefined && {
-          description: dto.description ?? null,
+        ...(reviewBody !== undefined && {
+          comment: reviewBody ?? null,
+          description: reviewBody ?? null,
         }),
         ...(dto.images !== undefined && { images: dto.images ?? [] }),
         ...(dto.status !== undefined && { status: dto.status }),
