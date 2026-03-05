@@ -1,10 +1,14 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import Handlebars from 'handlebars';
 import * as nodemailer from 'nodemailer';
 
 @Injectable()
 export class MailService {
   private readonly logger = new Logger(MailService.name);
+  private passwordResetTemplate: Handlebars.TemplateDelegate | null = null;
   private transporter: nodemailer.Transporter | null = null;
 
   constructor(private readonly config: ConfigService) {
@@ -21,37 +25,59 @@ export class MailService {
     }
   }
 
-  async sendPasswordResetEmail(to: string, resetLink: string): Promise<boolean> {
-    const from = this.config.get<string>('MAIL_FROM') || 'noreply@crownexcel.com';
-    const subject = 'Reset your password - Crown Excel';
-    const html = `
-<!DOCTYPE html>
-<html>
-<head><meta charset="utf-8"></head>
-<body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333;">
-  <div style="max-width: 500px; margin: 0 auto; padding: 20px;">
-    <h2 style="color: #1a1a1a;">Reset your password</h2>
-    <p>You requested a password reset for your Crown Excel account.</p>
-    <p>Click the link below to set a new password. This link is valid for <strong>1 hour</strong>.</p>
-    <p><a href="${resetLink}" style="display: inline-block; background: #2563eb; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px;">Reset Password</a></p>
-    <p style="font-size: 14px; color: #666;">If you didn't request this, you can safely ignore this email.</p>
-    <hr style="border: none; border-top: 1px solid #eee; margin: 24px 0;">
-    <p style="font-size: 12px; color: #999;">Crown Excel Trading</p>
-  </div>
-</body>
-</html>
-`;
+  private loadPasswordResetTemplate(): Handlebars.TemplateDelegate {
+    if (this.passwordResetTemplate) return this.passwordResetTemplate;
 
+    const templatePath = path.join(
+      __dirname,
+      'templates',
+      'password-reset.hbs',
+    );
+    const source = fs.readFileSync(templatePath, 'utf-8');
+    this.passwordResetTemplate = Handlebars.compile(source);
+    return this.passwordResetTemplate;
+  }
+
+  /**
+   * Send password reset email via SMTP (Nodemailer) using Handlebars template.
+   * Requires MAIL_HOST, MAIL_USER, MAIL_PASS.
+   * Gmail: use smtp.gmail.com + App Password.
+   * Template: src/mail/templates/password-reset.hbs
+   */
+  async sendPasswordResetEmail(
+    to: string,
+    data: {
+      resetUrl: string;
+      userName?: string;
+      expiryMinutes?: number;
+    },
+  ): Promise<void> {
     if (!this.transporter) {
-      this.logger.warn('Mail not configured. Reset link (log only): ' + resetLink);
-      return true; // Don't fail the request
+      throw new Error(
+        'Mail (SMTP) is not configured. Set MAIL_HOST, MAIL_USER, MAIL_PASS.',
+      );
     }
 
+    const template = this.loadPasswordResetTemplate();
+    const html = template({
+      resetUrl: data.resetUrl,
+      userName: data.userName ?? null,
+      expiryMinutes: data.expiryMinutes ?? 60,
+    });
+
+    const from =
+      this.config.get<string>('MAIL_FROM') ||
+      `"${this.config.get<string>('MAIL_FROM_NAME') || 'Crown Excel CMS'}" <${this.config.get<string>('MAIL_USER')}>`;
+
     try {
-      await this.transporter.sendMail({ from, to, subject, html });
-      return true;
+      await this.transporter.sendMail({
+        from,
+        to,
+        subject: 'Reset your password - Crown Excel CMS',
+        html,
+      });
     } catch (err) {
-      this.logger.error('Failed to send password reset email', err);
+      this.logger.error('Failed to send password reset email via SMTP', err);
       throw err;
     }
   }

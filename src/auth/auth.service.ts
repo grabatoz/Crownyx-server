@@ -1,5 +1,6 @@
 import {
   Injectable,
+  Logger,
   UnauthorizedException,
   BadRequestException,
 } from '@nestjs/common';
@@ -17,6 +18,8 @@ const RESET_TOKEN_PURPOSE = 'password-reset';
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
   constructor(
     private prisma: PrismaService,
     private jwtService: JwtService,
@@ -110,7 +113,7 @@ export class AuthService {
     });
 
     if (!user) {
-      return { message: 'If the email exists, a reset link has been sent' };
+      return { message: 'If the email exists, a reset link has been sent.' };
     }
 
     const token = this.jwtService.sign(
@@ -119,18 +122,30 @@ export class AuthService {
     );
 
     const baseUrl =
+      this.configService.get<string>('FRONTEND_RESET_URL') ||
       this.configService.get<string>('PASSWORD_RESET_URL') ||
       this.configService.get<string>('FRONTEND_URL') ||
-      'http://localhost:5173';
-    const resetLink = `${baseUrl.replace(/\/$/, '')}/reset-password?token=${token}`;
+      'http://localhost:3001/reset-password';
+    const sep = baseUrl.includes('?') ? '&' : '?';
+    const resetUrl = `${baseUrl.replace(/\/$/, '')}${sep}token=${token}`;
 
     try {
-      await this.mailService.sendPasswordResetEmail(user.email, resetLink);
-    } catch {
-      throw new BadRequestException('Failed to send reset email. Please try again later.');
+      await this.mailService.sendPasswordResetEmail(user.email, {
+        resetUrl,
+        userName: [user.firstName, user.lastName].filter(Boolean).join(' ') || user.email,
+        expiryMinutes: 60,
+      });
+    } catch (err: any) {
+      const msg = err?.response?.body?.errors?.[0]?.message ?? err?.message ?? 'Unknown';
+      this.logger.error('Forgot password email failed', msg);
+      throw new BadRequestException(
+        process.env.NODE_ENV === 'production'
+          ? 'Failed to send reset email. Please try again later.'
+          : `Failed to send reset email: ${msg}`,
+      );
     }
 
-    return { message: 'If the email exists, a reset link has been sent' };
+    return { message: 'If the email exists, a reset link has been sent.' };
   }
 
   async resetPassword(resetPasswordDto: ResetPasswordDto) {
