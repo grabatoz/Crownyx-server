@@ -131,7 +131,7 @@ export class CarouselService {
 
     const slide = await this.prisma.carouselSlide.create({
       data: {
-        title: dto.title,
+        title: dto.title ?? null,
         titleAr: dto.titleAr ?? null,
         subTitle: dto.subTitle ?? null,
         subTitleAr: dto.subTitleAr ?? null,
@@ -211,7 +211,7 @@ export class CarouselService {
 
         await this.prisma.carouselSlide.create({
           data: {
-            title: dto.title,
+            title: dto.title ?? null,
             titleAr: dto.titleAr ?? null,
             subTitle: dto.subTitle ?? null,
             subTitleAr: dto.subTitleAr ?? null,
@@ -239,7 +239,7 @@ export class CarouselService {
             action: 'CREATED',
             userId: actor.id,
             userEmail: actor.email,
-            entityLabel: dto.title,
+            entityLabel: dto.title ?? 'Slide',
           });
         }
 
@@ -305,7 +305,7 @@ export class CarouselService {
         action: 'UPDATED',
         userId: actor.id,
         userEmail: actor.email,
-        entityLabel: slide.title,
+        entityLabel: slide.title ?? 'Slide',
       });
     }
     return this.toManagementResponse(slide);
@@ -349,7 +349,7 @@ export class CarouselService {
 
   private toSlideResponse(row: {
     id: string;
-    title: string;
+    title: string | null;
     titleAr: string | null;
     subTitle: string | null;
     subTitleAr: string | null;
@@ -385,7 +385,7 @@ export class CarouselService {
 
   private toManagementResponse(row: {
     id: string;
-    title: string;
+    title: string | null;
     titleAr: string | null;
     subTitle: string | null;
     subTitleAr: string | null;

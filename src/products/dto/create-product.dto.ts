@@ -119,4 +119,11 @@ export class CreateProductDto {
   @ValidateNested({ each: true })
   @Type(() => SpecificationDto)
   specifications?: SpecificationDto[];
+
+  /** Key features (separate from specifications) */
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => SpecificationDto)
+  keyFeatures?: SpecificationDto[];
 }

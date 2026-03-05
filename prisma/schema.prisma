@@ -131,6 +131,7 @@ model Product {
   attributes          ProductAttribute[]
   featureDetails      ProductFeatureDetail[]
   specifications      ProductSpecification[]
+  keyFeatures         ProductKeyFeature[]
   features            ProductFeature[]
   featuredProduct     FeaturedProduct?
 
@@ -202,6 +203,21 @@ model ProductSpecification {
   product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
 
   @@map("product_specifications")
+}
+
+// Product key features (separate from specifications)
+model ProductKeyFeature {
+  id        String   @id @default(uuid())
+  productId String
+  label     String
+  value     String
+  order     Int      @default(0)
+  createdAt DateTime @default(now())
+
+  // Relations
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@map("product_key_features")
 }
 
 // Product features (with icons)
@@ -442,7 +458,7 @@ model AboutTeamMember {
 // Carousel (hero) slides for landing page
 model CarouselSlide {
   id               String        @id @default(uuid())
-  title            String
+  title            String?       // Optional: media-only slides
   titleAr          String?       // Arabic title
   subTitle         String?       // sub-heading / tagline
   subTitleAr       String?       // Arabic sub-title

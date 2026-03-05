@@ -9,28 +9,29 @@ import {
 import { Type } from 'class-transformer';
 
 export class CreateCarouselSlideDto {
+  @IsOptional()
   @IsString()
-  title: string;
+  title?: string | null;
 
   @IsOptional()
   @IsString()
-  titleAr?: string;
+  titleAr?: string | null;
 
   @IsOptional()
   @IsString()
-  subTitle?: string;
+  subTitle?: string | null;
 
   @IsOptional()
   @IsString()
-  subTitleAr?: string;
+  subTitleAr?: string | null;
 
   @IsOptional()
   @IsString()
-  description?: string;
+  description?: string | null;
 
   @IsOptional()
   @IsString()
-  descriptionAr?: string;
+  descriptionAr?: string | null;
 
   @IsOptional()
   @IsString()

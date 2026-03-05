@@ -4,7 +4,7 @@
  */
 export class SlideResponseDto {
   id: string;
-  title: string;
+  title: string | null;
   titleAr: string | null;
   subTitle: string | null;
   subTitleAr: string | null;

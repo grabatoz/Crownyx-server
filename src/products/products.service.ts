@@ -111,10 +111,17 @@ export class ProductsService {
           })),
         },
         specifications: {
-          create: (createProductDto.specifications || []).map((spec) => ({
+          create: (createProductDto.specifications || []).map((spec, i) => ({
             label: spec.label,
             value: spec.value,
-            order: spec.order || 0,
+            order: spec.order ?? i,
+          })),
+        },
+        keyFeatures: {
+          create: (createProductDto.keyFeatures || []).map((kf, i) => ({
+            label: kf.label,
+            value: kf.value,
+            order: kf.order ?? i,
           })),
         },
       },
@@ -124,6 +131,7 @@ export class ProductsService {
         attributes: true,
         featureDetails: true,
         specifications: true,
+        keyFeatures: true,
         createdBy: { select: { id: true, email: true, firstName: true, lastName: true } },
         updatedBy: { select: { id: true, email: true, firstName: true, lastName: true } },
         _count: { select: { reviews: true } },
@@ -232,6 +240,9 @@ export class ProductsService {
           orderBy: { order: 'asc' },
         },
         specifications: {
+          orderBy: { order: 'asc' },
+        },
+        keyFeatures: {
           orderBy: { order: 'asc' },
         },
         reviews: {
@@ -386,17 +397,33 @@ export class ProductsService {
     }
 
     // Update specifications if provided
-    if (updateProductDto.specifications) {
+    if (updateProductDto.specifications !== undefined) {
       await this.prisma.productSpecification.deleteMany({
         where: { productId: id },
       });
 
       await this.prisma.productSpecification.createMany({
-        data: updateProductDto.specifications.map((spec) => ({
+        data: updateProductDto.specifications.map((spec, i) => ({
           productId: id,
           label: spec.label,
           value: spec.value,
-          order: spec.order || 0,
+          order: spec.order ?? i,
+        })),
+      });
+    }
+
+    // Update key features if provided
+    if (updateProductDto.keyFeatures !== undefined) {
+      await this.prisma.productKeyFeature.deleteMany({
+        where: { productId: id },
+      });
+
+      await this.prisma.productKeyFeature.createMany({
+        data: updateProductDto.keyFeatures.map((kf, i) => ({
+          productId: id,
+          label: kf.label,
+          value: kf.value,
+          order: kf.order ?? i,
         })),
       });
     }
@@ -488,6 +515,18 @@ export class ProductsService {
           label: spec.label,
           value: spec.value,
           order: spec.order,
+        })),
+      });
+    }
+
+    // Copy key features
+    if (product.keyFeatures.length > 0) {
+      await this.prisma.productKeyFeature.createMany({
+        data: product.keyFeatures.map((kf) => ({
+          productId: newProduct.id,
+          label: kf.label,
+          value: kf.value,
+          order: kf.order,
         })),
       });
     }
