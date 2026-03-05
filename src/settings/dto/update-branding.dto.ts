@@ -22,6 +22,14 @@ export class WhyChooseFeatureDto {
 
   @IsString()
   description: string;
+
+  @IsOptional()
+  @IsString()
+  titleAr?: string | null;
+
+  @IsOptional()
+  @IsString()
+  descriptionAr?: string | null;
 }
 
 export class StoreWorkingHoursDto {
@@ -157,7 +165,15 @@ export class UpdateBrandingDto {
 
   @IsOptional()
   @IsString()
+  whyChooseTitleAr?: string | null;
+
+  @IsOptional()
+  @IsString()
   whyChooseSubtitle?: string | null;
+
+  @IsOptional()
+  @IsString()
+  whyChooseSubtitleAr?: string | null;
 
   @IsOptional()
   @IsArray()

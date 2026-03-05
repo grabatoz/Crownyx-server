@@ -72,6 +72,12 @@ export const settingsService = {
   update: (data) => api.put('/settings', data),
 }
 
+export const brandingService = {
+  get: () => api.get('/settings/branding'),
+  getPublic: () => api.get('/settings/branding/public'),
+  update: (data) => api.patch('/settings/branding', data),
+}
+
 export const translationsService = {
   getAll: (section) => api.get('/translations', { params: { section } }),
   getById: (id) => api.get(`/translations/${id}`),

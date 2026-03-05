@@ -4,26 +4,10 @@ import { UpdateSettingsDto } from './dto/update-settings.dto';
 import { UpdateBrandingDto } from './dto/update-branding.dto';
 
 const DEFAULT_WHY_CHOOSE_FEATURES = [
-  {
-    icon: 'zap',
-    title: 'Advanced Technology',
-    description: 'Cutting-edge innovation for superior performance.',
-  },
-  {
-    icon: 'sparkles',
-    title: 'Premium Quality',
-    description: 'Built with the finest materials and craftsmanship.',
-  },
-  {
-    icon: 'shield',
-    title: 'Expert Support',
-    description: '24/7 dedicated customer service and technical assistance.',
-  },
-  {
-    icon: 'globe',
-    title: 'Global Warranty',
-    description: 'Comprehensive warranty coverage worldwide.',
-  },
+  { icon: 'zap', title: 'Advanced Technology', description: 'Cutting-edge innovation for superior performance.', titleAr: null, descriptionAr: null },
+  { icon: 'sparkles', title: 'Premium Quality', description: 'Built with the finest materials and craftsmanship.', titleAr: null, descriptionAr: null },
+  { icon: 'shield', title: 'Expert Support', description: '24/7 dedicated customer service and technical assistance.', titleAr: null, descriptionAr: null },
+  { icon: 'globe', title: 'Global Warranty', description: 'Comprehensive warranty coverage worldwide.', titleAr: null, descriptionAr: null },
 ];
 
 const DEFAULT_BRANDING = {
@@ -34,9 +18,9 @@ const DEFAULT_BRANDING = {
   navbarBackgroundGradient: 'linear-gradient(90deg, #ffffff 0%, #f3f4f6 100%)',
   navbarIconColor: '#1f2937',
   whyChooseTitle: 'Why Choose Our Products' as string | null,
-  whyChooseSubtitle: 'Discover what makes our products stand out from the competition.' as
-    | string
-    | null,
+  whyChooseTitleAr: null as string | null,
+  whyChooseSubtitle: 'Discover what makes our products stand out from the competition.' as string | null,
+  whyChooseSubtitleAr: null as string | null,
   whyChooseFeatures: DEFAULT_WHY_CHOOSE_FEATURES,
   brochure: null as string | null,
   contactAddress: null as string | null,
@@ -115,10 +99,12 @@ export class SettingsService {
     const rawFeatures = settings.whyChooseFeatures as unknown;
     const whyChooseFeatures =
       Array.isArray(rawFeatures) && rawFeatures.length === 4
-        ? rawFeatures.map((f: { icon?: unknown; title?: unknown; description?: unknown }) => ({
+        ? rawFeatures.map((f: { icon?: unknown; title?: unknown; description?: unknown; titleAr?: unknown; descriptionAr?: unknown }) => ({
             icon: typeof f?.icon === 'string' ? f.icon : '',
             title: typeof f?.title === 'string' ? f.title : '',
             description: typeof f?.description === 'string' ? f.description : '',
+            titleAr: typeof f?.titleAr === 'string' ? f.titleAr : null,
+            descriptionAr: typeof f?.descriptionAr === 'string' ? f.descriptionAr : null,
           }))
         : DEFAULT_BRANDING.whyChooseFeatures;
 
@@ -135,7 +121,9 @@ export class SettingsService {
         settings.navbarBackgroundGradient ?? DEFAULT_BRANDING.navbarBackgroundGradient,
       navbarIconColor: settings.navbarIconColor ?? DEFAULT_BRANDING.navbarIconColor,
       whyChooseTitle: settings.whyChooseTitle ?? DEFAULT_BRANDING.whyChooseTitle,
+      whyChooseTitleAr: settings.whyChooseTitleAr ?? DEFAULT_BRANDING.whyChooseTitleAr,
       whyChooseSubtitle: settings.whyChooseSubtitle ?? DEFAULT_BRANDING.whyChooseSubtitle,
+      whyChooseSubtitleAr: settings.whyChooseSubtitleAr ?? DEFAULT_BRANDING.whyChooseSubtitleAr,
       whyChooseFeatures,
       brochure: settings.brochure ?? DEFAULT_BRANDING.brochure,
       contactAddress: settings.address ?? DEFAULT_BRANDING.contactAddress,
@@ -195,7 +183,9 @@ export class SettingsService {
       data.navbarBackgroundGradient = dto.navbarBackgroundGradient;
     if (dto.navbarIconColor !== undefined) data.navbarIconColor = dto.navbarIconColor;
     if (dto.whyChooseTitle !== undefined) data.whyChooseTitle = dto.whyChooseTitle;
+    if (dto.whyChooseTitleAr !== undefined) data.whyChooseTitleAr = dto.whyChooseTitleAr;
     if (dto.whyChooseSubtitle !== undefined) data.whyChooseSubtitle = dto.whyChooseSubtitle;
+    if (dto.whyChooseSubtitleAr !== undefined) data.whyChooseSubtitleAr = dto.whyChooseSubtitleAr;
     if (dto.whyChooseFeatures !== undefined)
       data.whyChooseFeatures = dto.whyChooseFeatures as object;
     if (dto.stores !== undefined) data.stores = dto.stores as object;

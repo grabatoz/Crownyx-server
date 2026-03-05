@@ -368,8 +368,10 @@ model SiteSettings {
   brochure                 String?  @map("brochure") // URL of brochure PDF
   // Why Choose Our Products section
   whyChooseTitle          String?  @map("why_choose_title")
-  whyChooseSubtitle        String?  @map("why_choose_subtitle")
-  whyChooseFeatures        Json?    @map("why_choose_features") // array of { icon, title, description }
+  whyChooseTitleAr        String?  @map("why_choose_title_ar")
+  whyChooseSubtitle       String?  @map("why_choose_subtitle")
+  whyChooseSubtitleAr     String?  @map("why_choose_subtitle_ar")
+  whyChooseFeatures       Json?    @map("why_choose_features") // array of { icon, title, titleAr, description, descriptionAr }
   stores                   Json?    @map("stores") // array of in-store availability { brandName, logoUrl, locationName, address, directionsLink, phone, workingHours }
   createdAt                DateTime @default(now())
   updatedAt                DateTime @updatedAt
