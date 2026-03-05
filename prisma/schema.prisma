@@ -206,11 +206,11 @@ model ProductSpecification {
 }
 
 // Product key features (separate from specifications)
+// Each item is a single feature string; array index = display order
 model ProductKeyFeature {
   id        String   @id @default(uuid())
   productId String
-  label     String
-  value     String
+  value     String   // Single feature text (e.g. "ANSI Z89.1 certified")
   order     Int      @default(0)
   createdAt DateTime @default(now())
 

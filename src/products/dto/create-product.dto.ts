@@ -120,10 +120,9 @@ export class CreateProductDto {
   @Type(() => SpecificationDto)
   specifications?: SpecificationDto[];
 
-  /** Key features (separate from specifications) */
+  /** Key features: array of strings (e.g. ["ANSI Z89.1 certified", "UV resistant"]) */
   @IsOptional()
   @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => SpecificationDto)
-  keyFeatures?: SpecificationDto[];
+  @IsString({ each: true })
+  keyFeatures?: string[];
 }

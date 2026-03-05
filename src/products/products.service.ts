@@ -18,15 +18,23 @@ export class ProductsService {
     private auditService: AuditService,
   ) {}
 
-  /** Ensure price, discount, rating are plain numbers for JSON (form binding) */
-  private serializeProduct<T extends { price?: unknown; discount?: unknown; rating?: unknown }>(
-    product: T,
-  ): T {
+  /** Ensure price, discount, rating are plain numbers; keyFeatures as string[] */
+  private serializeProduct<T extends {
+    price?: unknown;
+    discount?: unknown;
+    rating?: unknown;
+    keyFeatures?: Array<{ value: string; order?: number }>;
+  }>(product: T): Omit<T, 'keyFeatures'> & { keyFeatures: string[] } {
+    const kf = product.keyFeatures;
+    const keyFeatures = Array.isArray(kf)
+      ? [...kf].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)).map((x) => x.value)
+      : [];
     return {
       ...product,
       price: product.price != null ? Number(product.price) : product.price,
       discount: product.discount != null ? Number(product.discount) : product.discount,
       rating: product.rating != null ? Number(product.rating) : product.rating,
+      keyFeatures,
     };
   }
 
@@ -118,10 +126,9 @@ export class ProductsService {
           })),
         },
         keyFeatures: {
-          create: (createProductDto.keyFeatures || []).map((kf, i) => ({
-            label: kf.label,
-            value: kf.value,
-            order: kf.order ?? i,
+          create: (createProductDto.keyFeatures || []).map((val, i) => ({
+            value: val,
+            order: i,
           })),
         },
       },
@@ -419,11 +426,10 @@ export class ProductsService {
       });
 
       await this.prisma.productKeyFeature.createMany({
-        data: updateProductDto.keyFeatures.map((kf, i) => ({
+        data: updateProductDto.keyFeatures.map((val, i) => ({
           productId: id,
-          label: kf.label,
-          value: kf.value,
-          order: kf.order ?? i,
+          value: val,
+          order: i,
         })),
       });
     }
@@ -519,14 +525,13 @@ export class ProductsService {
       });
     }
 
-    // Copy key features
+    // Copy key features (serialized as string[])
     if (product.keyFeatures.length > 0) {
       await this.prisma.productKeyFeature.createMany({
-        data: product.keyFeatures.map((kf) => ({
+        data: product.keyFeatures.map((val, i) => ({
           productId: newProduct.id,
-          label: kf.label,
-          value: kf.value,
-          order: kf.order,
+          value: val,
+          order: i,
         })),
       });
     }
