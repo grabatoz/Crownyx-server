@@ -38,15 +38,17 @@ export class CatalogueController {
     private readonly productsService: ProductsService,
   ) {}
 
-  /** Public: active catalogue items for landing page (supports limit, offset) */
+  /** Public: active catalogue items for landing page (supports limit, offset, parentId) */
   @Get('public')
   getActiveItems(
     @Query('limit') limit?: string,
     @Query('offset') offset?: string,
+    @Query('parentId') parentId?: string,
   ) {
     return this.catalogueService.getActiveItems({
       limit: limit ? Number.parseInt(limit, 10) : undefined,
       offset: offset ? Number.parseInt(offset, 10) : undefined,
+      parentId: parentId?.trim() || undefined,
     });
   }
 

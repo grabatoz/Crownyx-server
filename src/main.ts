@@ -17,6 +17,10 @@ async function bootstrap() {
   app.useStaticAssets(join(process.cwd(), 'uploads'), {
     prefix: '/uploads/',
   });
+  // Serve public assets (logo, etc.) for email templates
+  app.useStaticAssets(join(process.cwd(), 'public'), {
+    prefix: '/public/',
+  });
 
   // Global prefix
   app.setGlobalPrefix(apiPrefix);

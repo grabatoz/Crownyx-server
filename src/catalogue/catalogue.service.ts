@@ -29,19 +29,56 @@ export class CatalogueService {
   ) {}
 
   /**
-   * Returns active catalogue items for landing page. Only includes items that have:
-   * 1. A non-empty cover image
-   * 2. At least one affiliated product
-   * Supports limit and offset for pagination.
+   * Returns active catalogue items for landing page.
+   * - Without parentId: top-level catalogues with non-empty cover and products (direct or in sub-catalogues)
+   * - With parentId: sub-catalogues of that catalogue (Option C)
    */
-  async getActiveItems(query?: { limit?: number; offset?: number }) {
+  async getActiveItems(query?: {
+    limit?: number;
+    offset?: number;
+    parentId?: string;
+  }) {
     const limit = Math.min(100, Math.max(1, query?.limit ?? 50));
     const offset = Math.max(0, query?.offset ?? 0);
 
+    if (query?.parentId?.trim()) {
+      // Option C: return sub-catalogues for the given parent catalogue
+      const where = {
+        catalogueId: query.parentId.trim(),
+        isActive: true,
+        coverImage: { not: '' },
+        products: { some: {} },
+      };
+
+      const [items, total] = await Promise.all([
+        this.prisma.subCatalogueItem.findMany({
+          where,
+          orderBy: { displayOrder: 'asc' },
+          skip: offset,
+          take: limit,
+        }),
+        this.prisma.subCatalogueItem.count({ where }),
+      ]);
+
+      return {
+        data: items.map((item) => this.toSubCataloguePublicResponse(item)),
+        meta: {
+          total,
+          limit,
+          offset,
+          totalPages: Math.max(1, Math.ceil(total / limit)),
+        },
+      };
+    }
+
+    // Top-level catalogues: has products directly or in sub-catalogues
     const where = {
       isActive: true,
       coverImage: { not: '' },
-      products: { some: {} },
+      OR: [
+        { products: { some: {} } },
+        { subCatalogues: { some: { products: { some: {} } } } },
+      ],
     };
 
     const [items, total] = await Promise.all([
@@ -67,17 +104,28 @@ export class CatalogueService {
 
   /**
    * Returns a single catalogue item by ID (public).
+   * Option B: includes children array of sub-catalogues for breadcrumbs/navigation.
    */
   async getById(id: string) {
     const item = await this.prisma.catalogueItem.findUnique({
       where: { id },
+      include: {
+        subCatalogues: {
+          where: { isActive: true },
+          orderBy: { displayOrder: 'asc' },
+        },
+      },
     });
 
     if (!item) {
       throw new NotFoundException('Catalogue item not found');
     }
 
-    return this.toPublicResponse(item);
+    const base = this.toPublicResponse(item);
+    const children = item.subCatalogues.map((sc) =>
+      this.toSubCataloguePublicResponse(sc),
+    );
+    return { ...base, children };
   }
 
   /**
@@ -401,6 +449,29 @@ export class CatalogueService {
   }) {
     return {
       id: row.id,
+      title: row.title,
+      titleAr: row.titleAr ?? null,
+      description: row.description ?? null,
+      descriptionAr: row.descriptionAr ?? null,
+      coverImage: row.coverImage,
+      mediaType: row.mediaType === CatalogueMediaType.IMAGE ? 'image' : 'video',
+    };
+  }
+
+  private toSubCataloguePublicResponse(row: {
+    id: string;
+    catalogueId: string;
+    title: string;
+    titleAr: string | null;
+    description: string | null;
+    descriptionAr: string | null;
+    coverImage: string;
+    mediaType: CatalogueMediaType;
+  }) {
+    return {
+      id: row.id,
+      catalogueId: row.catalogueId,
+      parentId: row.catalogueId,
       title: row.title,
       titleAr: row.titleAr ?? null,
       description: row.description ?? null,

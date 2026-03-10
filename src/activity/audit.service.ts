@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../common/prisma/prisma.service';
 import { AuditAction } from '@prisma/client';
 
-export type EntityType = 'product' | 'catalogue' | 'carousel' | 'review' | 'settings';
+export type EntityType = 'product' | 'catalogue' | 'sub_catalogue' | 'carousel' | 'review' | 'settings';
 
 @Injectable()
 export class AuditService {

@@ -52,14 +52,10 @@ export class ProductsService {
   }
 
   async create(createProductDto: CreateProductDto, actor?: AuditUser) {
-    // Check if catalogue item exists
-    const catalogue = await this.prisma.catalogueItem.findUnique({
-      where: { id: createProductDto.catalogueId },
-    });
-
-    if (!catalogue) {
-      throw new NotFoundException('Catalogue item not found');
-    }
+    const { catalogueId, subCatalogueId } = await this.resolveCatalogueAssignment(
+      createProductDto.catalogueId,
+      createProductDto.subCatalogueId,
+    );
 
     // Check if SKU already exists
     const existingProduct = await this.prisma.product.findUnique({
@@ -84,7 +80,8 @@ export class ProductsService {
         price: createProductDto.price,
         discount: createProductDto.discount || 0,
         brand: createProductDto.brand,
-        catalogueId: createProductDto.catalogueId,
+        catalogueId,
+        subCatalogueId,
         isFeatured: createProductDto.isFeatured || false,
         hasDetailPage: createProductDto.hasDetailPage ?? true,
         ctaLink: createProductDto.ctaLink && String(createProductDto.ctaLink).trim() !== ''
@@ -133,7 +130,15 @@ export class ProductsService {
         },
       },
       include: {
-        catalogue: true,
+        catalogue: { select: { id: true, title: true, titleAr: true } },
+        subCatalogue: {
+          select: {
+            id: true,
+            title: true,
+            titleAr: true,
+            catalogue: { select: { id: true, title: true, titleAr: true } },
+          },
+        },
         images: true,
         attributes: true,
         featureDetails: true,
@@ -163,6 +168,7 @@ export class ProductsService {
     page?: number;
     limit?: number;
     catalogueId?: string;
+    subCatalogueId?: string;
     status?: string;
     search?: string;
     isFeatured?: boolean;
@@ -172,37 +178,66 @@ export class ProductsService {
     const limit = query.limit || 10;
     const skip = (page - 1) * limit;
 
-    const where: Prisma.ProductWhereInput = {};
+    const andConditions: Prisma.ProductWhereInput[] = [];
 
-    if (query.catalogueId) {
-      where.catalogueId = query.catalogueId;
+    if (query.subCatalogueId) {
+      andConditions.push({ subCatalogueId: query.subCatalogueId });
+    } else if (query.catalogueId) {
+      // Products directly in this catalogue OR in any of its sub-catalogues
+      andConditions.push({
+        OR: [
+          { catalogueId: query.catalogueId },
+          {
+            subCatalogue: { catalogueId: query.catalogueId },
+          },
+        ],
+      });
     }
 
     if (query.status) {
-      where.status = query.status as any;
+      andConditions.push({ status: query.status as 'DRAFT' | 'PUBLISHED' });
     }
 
     // Public API: always filter by PUBLISHED only
     if (!query.isAdmin) {
-      where.status = 'PUBLISHED';
+      andConditions.push({ status: 'PUBLISHED' });
     }
 
     if (query.isFeatured !== undefined) {
-      where.isFeatured = query.isFeatured;
+      andConditions.push({ isFeatured: query.isFeatured });
     }
 
     if (query.search) {
-      where.OR = [
-        { name: { contains: query.search, mode: 'insensitive' } },
-        { description: { contains: query.search, mode: 'insensitive' } },
-        { sku: { contains: query.search, mode: 'insensitive' } },
-      ];
+      andConditions.push({
+        OR: [
+          { name: { contains: query.search, mode: 'insensitive' } },
+          { description: { contains: query.search, mode: 'insensitive' } },
+          { sku: { contains: query.search, mode: 'insensitive' } },
+        ],
+      });
     }
 
-    // Public endpoints: hide products whose catalogue is disabled
+    // Public endpoints: hide products whose catalogue/sub-catalogue is disabled
     if (!query.isAdmin) {
-      where.catalogue = { isActive: true };
+      andConditions.push({
+        OR: [
+          { catalogue: { isActive: true } },
+          {
+            subCatalogue: {
+              isActive: true,
+              catalogue: { isActive: true },
+            },
+          },
+        ],
+      });
     }
+
+    const where: Prisma.ProductWhereInput =
+      andConditions.length === 1
+        ? andConditions[0]
+        : andConditions.length > 1
+          ? { AND: andConditions }
+          : {};
 
     const [products, total] = await Promise.all([
       this.prisma.product.findMany({
@@ -210,7 +245,15 @@ export class ProductsService {
         skip,
         take: limit,
         include: {
-          catalogue: true,
+          catalogue: { select: { id: true, title: true, titleAr: true } },
+          subCatalogue: {
+            select: {
+              id: true,
+              title: true,
+              titleAr: true,
+              catalogue: { select: { id: true, title: true, titleAr: true } },
+            },
+          },
           images: {
             orderBy: { order: 'asc' },
           },
@@ -238,7 +281,16 @@ export class ProductsService {
     const product = await this.prisma.product.findUnique({
       where: { id },
       include: {
-        catalogue: true,
+        catalogue: { select: { id: true, title: true, titleAr: true, isActive: true } },
+        subCatalogue: {
+          select: {
+            id: true,
+            title: true,
+            titleAr: true,
+            isActive: true,
+            catalogue: { select: { id: true, title: true, titleAr: true, isActive: true } },
+          },
+        },
         images: {
           orderBy: { order: 'asc' },
         },
@@ -274,9 +326,13 @@ export class ProductsService {
       throw new NotFoundException('Product not found');
     }
 
-    // Public endpoints: hide products whose catalogue is disabled or product not published
+    // Public endpoints: hide products whose catalogue/sub-catalogue is disabled or product not published
     if (!isAdmin) {
-      if (!product.catalogue.isActive) {
+      const catalogueActive = product.catalogue?.isActive ?? false;
+      const subCatalogueActive =
+        product.subCatalogue?.isActive &&
+        product.subCatalogue?.catalogue?.isActive;
+      if (!catalogueActive && !subCatalogueActive) {
         throw new NotFoundException('Product not found');
       }
       if (product.status !== 'PUBLISHED') {
@@ -297,15 +353,23 @@ export class ProductsService {
       throw new NotFoundException('Product not found');
     }
 
-    if (updateProductDto.catalogueId) {
-      const catalogue = await this.prisma.catalogueItem.findUnique({
-        where: { id: updateProductDto.catalogueId },
+    if (updateProductDto.sku !== undefined && updateProductDto.sku !== product.sku) {
+      const existing = await this.prisma.product.findFirst({
+        where: { sku: updateProductDto.sku, id: { not: id } },
       });
-
-      if (!catalogue) {
-        throw new NotFoundException('Catalogue item not found');
+      if (existing) {
+        throw new BadRequestException('Product with this SKU already exists');
       }
     }
+
+    const catalogueUpdate =
+      updateProductDto.catalogueId !== undefined ||
+      updateProductDto.subCatalogueId !== undefined
+        ? await this.resolveCatalogueAssignment(
+            updateProductDto.catalogueId,
+            updateProductDto.subCatalogueId,
+          )
+        : null;
 
     // Generate new slug if name changed
     let slug = product.slug;
@@ -325,6 +389,7 @@ export class ProductsService {
     await this.prisma.product.update({
       where: { id },
       data: {
+        ...(updateProductDto.sku !== undefined && { sku: updateProductDto.sku }),
         name: updateProductDto.name,
         tagline: updateProductDto.tagline,
         description: updateProductDto.description,
@@ -332,7 +397,10 @@ export class ProductsService {
         price: updateProductDto.price,
         discount: updateProductDto.discount,
         brand: updateProductDto.brand,
-        catalogueId: updateProductDto.catalogueId,
+        ...(catalogueUpdate && {
+          catalogueId: catalogueUpdate.catalogueId,
+          subCatalogueId: catalogueUpdate.subCatalogueId,
+        }),
         isFeatured: updateProductDto.isFeatured,
         hasDetailPage: updateProductDto.hasDetailPage,
         ...(ctaLink !== undefined && { ctaLink }),
@@ -434,7 +502,7 @@ export class ProductsService {
       });
     }
 
-    return this.findOne(id);
+    return this.findOne(id, true);
   }
 
   async remove(id: string) {
@@ -454,7 +522,7 @@ export class ProductsService {
   }
 
   async duplicate(id: string) {
-    const product = await this.findOne(id);
+    const product = await this.findOne(id, true);
 
     const newProduct = await this.prisma.product.create({
       data: {
@@ -466,7 +534,8 @@ export class ProductsService {
         price: product.price,
         discount: product.discount,
         brand: product.brand,
-        catalogueId: product.catalogueId,
+        catalogueId: product.catalogueId ?? undefined,
+        subCatalogueId: product.subCatalogueId ?? undefined,
         isFeatured: false,
         hasDetailPage: product.hasDetailPage,
         ctaLink: product.ctaLink ?? null,
@@ -536,7 +605,7 @@ export class ProductsService {
       });
     }
 
-    return this.findOne(newProduct.id);
+    return this.findOne(newProduct.id, true);
   }
 
   private generateSlug(name: string): string {
@@ -546,5 +615,43 @@ export class ProductsService {
       .replace(/[^\w\s-]/g, '')
       .replace(/[\s_-]+/g, '-')
       .replace(/^-+|-+$/g, '');
+  }
+
+  /** Resolve catalogueId and subCatalogueId. At least one must be provided. */
+  private async resolveCatalogueAssignment(
+    catalogueId?: string,
+    subCatalogueId?: string,
+  ): Promise<{ catalogueId: string | null; subCatalogueId: string | null }> {
+    const hasCatalogue = catalogueId != null && String(catalogueId).trim() !== '';
+    const hasSubCatalogue =
+      subCatalogueId != null && String(subCatalogueId).trim() !== '';
+
+    if (!hasCatalogue && !hasSubCatalogue) {
+      throw new BadRequestException(
+        'At least one of catalogueId or subCatalogueId must be provided',
+      );
+    }
+
+    if (hasSubCatalogue) {
+      const subCatalogue = await this.prisma.subCatalogueItem.findUnique({
+        where: { id: subCatalogueId },
+        include: { catalogue: { select: { id: true } } },
+      });
+      if (!subCatalogue) {
+        throw new NotFoundException('Sub catalogue item not found');
+      }
+      return {
+        catalogueId: subCatalogue.catalogueId,
+        subCatalogueId: subCatalogue.id,
+      };
+    }
+
+    const catalogue = await this.prisma.catalogueItem.findUnique({
+      where: { id: catalogueId },
+    });
+    if (!catalogue) {
+      throw new NotFoundException('Catalogue item not found');
+    }
+    return { catalogueId: catalogue.id, subCatalogueId: null };
   }
 }

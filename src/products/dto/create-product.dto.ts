@@ -9,6 +9,7 @@ import {
   Min,
   Max,
 } from 'class-validator';
+import { IsCatalogueOrSubCatalogue } from '../../common/validators/catalogue-or-sub-catalogue.validator';
 import { Type } from 'class-transformer';
 
 class FeatureDetailDto {
@@ -79,8 +80,14 @@ export class CreateProductDto {
   @IsString()
   brand?: string;
 
+  @IsOptional()
   @IsString()
-  catalogueId: string;
+  @IsCatalogueOrSubCatalogue()
+  catalogueId?: string;
+
+  @IsOptional()
+  @IsString()
+  subCatalogueId?: string;
 
   @IsOptional()
   @IsBoolean()

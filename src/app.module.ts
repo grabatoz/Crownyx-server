@@ -18,9 +18,11 @@ import { MediaModule } from './media/media.module';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { CarouselModule } from './carousel/carousel.module';
 import { CatalogueModule } from './catalogue/catalogue.module';
+import { SubCatalogueModule } from './sub-catalogue/sub-catalogue.module';
 import { ActivityModule } from './activity/activity.module';
 import { AnalyticsModule } from './analytics/analytics.module';
 import { MailModule } from './mail/mail.module';
+import { ContactModule } from './contact/contact.module';
 
 @Module({
   imports: [
@@ -43,8 +45,10 @@ import { MailModule } from './mail/mail.module';
     DashboardModule,
     CarouselModule,
     CatalogueModule,
+    SubCatalogueModule,
     ActivityModule,
     AnalyticsModule,
+    ContactModule,
   ],
   controllers: [AppController],
   providers: [

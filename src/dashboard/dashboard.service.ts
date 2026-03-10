@@ -6,44 +6,20 @@ export class DashboardService {
   constructor(private prisma: PrismaService) {}
 
   async getStats() {
-    const [
-      totalProducts,
-      totalCategories,
-      totalOrders,
-      pendingReviews,
-      publishedProducts,
-      draftProducts,
-    ] = await Promise.all([
+    const [products, reviews, carousel, catalogue] = await Promise.all([
       this.prisma.product.count(),
-      this.prisma.category.count({ where: { isActive: true } }),
-      this.prisma.order.count(),
-      this.prisma.review.count({ where: { status: 'PENDING' } }),
-      this.prisma.product.count({ where: { status: 'PUBLISHED' } }),
-      this.prisma.product.count({ where: { status: 'DRAFT' } }),
+      this.prisma.review.count(),
+      this.prisma.carouselSlide.count(),
+      this.prisma.catalogueItem.count(),
     ]);
 
-    const recentActivity = await this.prisma.product.findMany({
-      take: 5,
-      orderBy: { updatedAt: 'desc' },
-      include: {
-        catalogue: {
-          select: {
-            title: true,
-          },
-        },
-      },
-    });
-
     return {
-      stats: {
-        totalProducts,
-        totalCategories,
-        totalOrders,
-        pendingReviews,
-        publishedProducts,
-        draftProducts,
+      data: {
+        products,
+        reviews,
+        carousel,
+        catalogue,
       },
-      recentActivity,
     };
   }
 }
