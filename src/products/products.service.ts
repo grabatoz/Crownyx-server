@@ -195,24 +195,25 @@ export class ProductsService {
     }
 
     if (query.status) {
-      andConditions.push({ status: query.status as 'DRAFT' | 'PUBLISHED' });
+      andConditions.push({ status: query.status as 'DRAFT' | 'PUBLISHED' | 'COMING_SOON' });
     }
 
-    // Public API: always filter by PUBLISHED only
+    // Public API: filter by PUBLISHED or COMING_SOON
     if (!query.isAdmin) {
-      andConditions.push({ status: 'PUBLISHED' });
+      andConditions.push({ status: { in: ['PUBLISHED', 'COMING_SOON'] } });
     }
 
     if (query.isFeatured !== undefined) {
       andConditions.push({ isFeatured: query.isFeatured });
     }
 
-    if (query.search) {
+    const searchTerm = query.search?.trim();
+    if (searchTerm) {
       andConditions.push({
         OR: [
-          { name: { contains: query.search, mode: 'insensitive' } },
-          { description: { contains: query.search, mode: 'insensitive' } },
-          { sku: { contains: query.search, mode: 'insensitive' } },
+          { name: { contains: searchTerm, mode: 'insensitive' } },
+          { description: { contains: searchTerm, mode: 'insensitive' } },
+          { sku: { contains: searchTerm, mode: 'insensitive' } },
         ],
       });
     }
@@ -335,7 +336,7 @@ export class ProductsService {
       if (!catalogueActive && !subCatalogueActive) {
         throw new NotFoundException('Product not found');
       }
-      if (product.status !== 'PUBLISHED') {
+      if (product.status !== 'PUBLISHED' && product.status !== 'COMING_SOON') {
         throw new NotFoundException('Product not found');
       }
     }
@@ -394,7 +395,7 @@ export class ProductsService {
         tagline: updateProductDto.tagline,
         description: updateProductDto.description,
         detailedDescription: updateProductDto.detailedDescription,
-        price: updateProductDto.price,
+        ...(updateProductDto.price !== undefined && { price: updateProductDto.price }),
         discount: updateProductDto.discount,
         brand: updateProductDto.brand,
         ...(catalogueUpdate && {

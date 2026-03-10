@@ -107,7 +107,7 @@ model Product {
   description         String?
   detailedDescription String?         @db.Text // Rich text
   sku                 String          @unique
-  price               Decimal         @db.Decimal(10, 2)
+  price               Decimal?        @db.Decimal(10, 2) // nullable for coming-soon products
   discount            Decimal         @default(0) @db.Decimal(5, 2) // Percentage
   brand               String?
   catalogueId         String?         // optional - used when product is directly under catalogue
@@ -145,6 +145,7 @@ model Product {
 enum ProductStatus {
   DRAFT
   PUBLISHED
+  COMING_SOON
 }
 
 // Product images

@@ -8,6 +8,7 @@ import {
   ValidateNested,
   Min,
   Max,
+  ValidateIf,
 } from 'class-validator';
 import { IsCatalogueOrSubCatalogue } from '../../common/validators/catalogue-or-sub-catalogue.validator';
 import { Type } from 'class-transformer';
@@ -66,9 +67,11 @@ export class CreateProductDto {
   @IsString()
   sku: string;
 
+  @IsOptional()
+  @ValidateIf((_, v) => v != null)
   @IsNumber()
   @Min(0)
-  price: number;
+  price?: number | null;
 
   @IsOptional()
   @IsNumber()
@@ -103,7 +106,7 @@ export class CreateProductDto {
 
   @IsOptional()
   @IsString()
-  status?: 'DRAFT' | 'PUBLISHED';
+  status?: 'DRAFT' | 'PUBLISHED' | 'COMING_SOON';
 
   @IsOptional()
   @IsArray()
