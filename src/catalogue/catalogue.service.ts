@@ -7,6 +7,8 @@ import { CatalogueMediaType } from '@prisma/client';
 import { CreateCatalogueDto } from './dto/create-catalogue.dto';
 import { UpdateCatalogueDto } from './dto/update-catalogue.dto';
 import { BULK_IMPORT_MAX_ITEMS } from './dto/bulk-import-catalogue.dto';
+import { parseFirstSheetToRows } from '../products/bulk/parse-bulk-xlsx';
+import { rowToCreateCatalogueDto } from './catalogue-bulk-sheet';
 
 type AuditUser = { id: string; email?: string; firstName?: string; lastName?: string } | undefined;
 
@@ -21,6 +23,13 @@ export interface BulkImportResult {
   errors: BulkImportError[];
 }
 
+/** Result for spreadsheet (Excel/CSV) import — errors reference sheet row numbers (1-based). */
+export interface CatalogueSheetBulkResult {
+  created: number;
+  failed: number;
+  errors: { row: number; message: string }[];
+}
+
 @Injectable()
 export class CatalogueService {
   constructor(
@@ -33,11 +42,7 @@ export class CatalogueService {
    * - Without parentId: top-level catalogues with non-empty cover and products (direct or in sub-catalogues)
    * - With parentId: sub-catalogues of that catalogue (Option C)
    */
-  async getActiveItems(query?: {
-    limit?: number;
-    offset?: number;
-    parentId?: string;
-  }) {
+  async getActiveItems(query?: { limit?: number; offset?: number; parentId?: string }) {
     const limit = Math.min(100, Math.max(1, query?.limit ?? 50));
     const offset = Math.max(0, query?.offset ?? 0);
 
@@ -75,10 +80,7 @@ export class CatalogueService {
     const where = {
       isActive: true,
       coverImage: { not: '' },
-      OR: [
-        { products: { some: {} } },
-        { subCatalogues: { some: { products: { some: {} } } } },
-      ],
+      OR: [{ products: { some: {} } }, { subCatalogues: { some: { products: { some: {} } } } }],
     };
 
     const [items, total] = await Promise.all([
@@ -122,9 +124,7 @@ export class CatalogueService {
     }
 
     const base = this.toPublicResponse(item);
-    const children = item.subCatalogues.map((sc) =>
-      this.toSubCataloguePublicResponse(sc),
-    );
+    const children = item.subCatalogues.map((sc) => this.toSubCataloguePublicResponse(sc));
     return { ...base, children };
   }
 
@@ -250,10 +250,7 @@ export class CatalogueService {
    * Bulk create catalogue items. Partial success: continues on validation/creation errors.
    * Each failed item is recorded in the errors array with its 0-based index.
    */
-  async bulkImport(
-    items: CreateCatalogueDto[],
-    actor?: AuditUser,
-  ): Promise<BulkImportResult> {
+  async bulkImport(items: CreateCatalogueDto[], actor?: AuditUser): Promise<BulkImportResult> {
     if (!Array.isArray(items)) {
       throw new BadRequestException('Request body must be an array of catalogue items');
     }
@@ -275,9 +272,7 @@ export class CatalogueService {
 
       const validationErrors = await validate(dto);
       if (validationErrors.length > 0) {
-        const messages = validationErrors.flatMap((e) =>
-          Object.values(e.constraints ?? {}),
-        );
+        const messages = validationErrors.flatMap((e) => Object.values(e.constraints ?? {}));
         result.failed++;
         result.errors.push({ index: i, message: messages.join('; ') });
         continue;
@@ -303,9 +298,7 @@ export class CatalogueService {
         const displayOrder =
           dto.displayOrder !== undefined ? dto.displayOrder : baseDisplayOrder + i;
         const mediaType =
-          dto.mediaType === 'video'
-            ? CatalogueMediaType.VIDEO
-            : CatalogueMediaType.IMAGE;
+          dto.mediaType === 'video' ? CatalogueMediaType.VIDEO : CatalogueMediaType.IMAGE;
 
         await this.prisma.catalogueItem.create({
           data: {
@@ -339,10 +332,110 @@ export class CatalogueService {
       } catch (err: any) {
         result.failed++;
         const msg =
-          err?.message ||
-          err?.meta?.cause ||
-          (typeof err === 'string' ? err : 'Unknown error');
+          err?.message || err?.meta?.cause || (typeof err === 'string' ? err : 'Unknown error');
         result.errors.push({ index: i, message: String(msg) });
+      }
+    }
+
+    return result;
+  }
+
+  /**
+   * Import from the first sheet of an .xlsx, .xls, or .csv file (field name: `file`).
+   * Headers: see `catalogue-bulk-sheet.ts`.
+   */
+  async bulkImportFromSpreadsheet(
+    buffer: Buffer,
+    actor?: AuditUser,
+    originalname?: string,
+  ): Promise<CatalogueSheetBulkResult> {
+    const sheetRows = parseFirstSheetToRows(buffer, originalname, {
+      maxDataRows: BULK_IMPORT_MAX_ITEMS,
+    });
+    const result: CatalogueSheetBulkResult = { created: 0, failed: 0, errors: [] };
+    const baseDisplayOrder = await this.prisma.catalogueItem.count();
+    const createdTitles = new Set<string>();
+    let createdIndex = 0;
+
+    for (const { excelRow, cells } of sheetRows) {
+      const mapped = rowToCreateCatalogueDto(cells);
+      if (mapped.ok === false) {
+        result.failed++;
+        result.errors.push({ row: excelRow, message: mapped.error });
+        continue;
+      }
+
+      const dto = plainToInstance(CreateCatalogueDto, mapped.dto, {
+        enableImplicitConversion: true,
+      });
+      const validationErrors = await validate(dto);
+      if (validationErrors.length > 0) {
+        const messages = validationErrors.flatMap((e) => Object.values(e.constraints ?? {}));
+        result.failed++;
+        result.errors.push({ row: excelRow, message: messages.join('; ') });
+        continue;
+      }
+
+      const titleKey = dto.title.trim().toLowerCase();
+      if (createdTitles.has(titleKey)) {
+        result.failed++;
+        result.errors.push({ row: excelRow, message: 'Duplicate title (within same file)' });
+        continue;
+      }
+
+      const existingInDb = await this.prisma.catalogueItem.findFirst({
+        where: { title: { equals: dto.title.trim(), mode: 'insensitive' } },
+      });
+      if (existingInDb) {
+        result.failed++;
+        result.errors.push({
+          row: excelRow,
+          message: `Duplicate title: "${dto.title}" already exists`,
+        });
+        continue;
+      }
+
+      try {
+        const displayOrder =
+          dto.displayOrder !== undefined ? dto.displayOrder : baseDisplayOrder + createdIndex;
+        const mediaType =
+          dto.mediaType === 'video' ? CatalogueMediaType.VIDEO : CatalogueMediaType.IMAGE;
+
+        await this.prisma.catalogueItem.create({
+          data: {
+            title: dto.title,
+            titleAr: dto.titleAr ?? null,
+            description: dto.description ?? null,
+            descriptionAr: dto.descriptionAr ?? null,
+            coverImage: dto.coverImage,
+            mediaType,
+            displayOrder,
+            isActive: dto.isActive ?? true,
+            createdById: actor?.id,
+            updatedById: actor?.id,
+          },
+        });
+
+        createdTitles.add(titleKey);
+        createdIndex += 1;
+
+        if (actor?.id) {
+          await this.auditService.log({
+            entityType: 'catalogue',
+            entityId: '(bulk)',
+            action: 'CREATED',
+            userId: actor.id,
+            userEmail: actor.email,
+            entityLabel: dto.title,
+          });
+        }
+
+        result.created++;
+      } catch (err: any) {
+        result.failed++;
+        const msg =
+          err?.message || err?.meta?.cause || (typeof err === 'string' ? err : 'Unknown error');
+        result.errors.push({ row: excelRow, message: String(msg) });
       }
     }
 
@@ -494,14 +587,36 @@ export class CatalogueService {
     createdAt: Date;
     updatedAt: Date;
     _count?: { products: number };
-    createdBy?: { id: string; email: string; firstName: string | null; lastName: string | null } | null;
-    updatedBy?: { id: string; email: string; firstName: string | null; lastName: string | null } | null;
+    createdBy?: {
+      id: string;
+      email: string;
+      firstName: string | null;
+      lastName: string | null;
+    } | null;
+    updatedBy?: {
+      id: string;
+      email: string;
+      firstName: string | null;
+      lastName: string | null;
+    } | null;
   }) {
     const createdBy = row.createdBy
-      ? { id: row.createdBy.id, email: row.createdBy.email, name: [row.createdBy.firstName, row.createdBy.lastName].filter(Boolean).join(' ') || row.createdBy.email }
+      ? {
+          id: row.createdBy.id,
+          email: row.createdBy.email,
+          name:
+            [row.createdBy.firstName, row.createdBy.lastName].filter(Boolean).join(' ') ||
+            row.createdBy.email,
+        }
       : null;
     const updatedBy = row.updatedBy
-      ? { id: row.updatedBy.id, email: row.updatedBy.email, name: [row.updatedBy.firstName, row.updatedBy.lastName].filter(Boolean).join(' ') || row.updatedBy.email }
+      ? {
+          id: row.updatedBy.id,
+          email: row.updatedBy.email,
+          name:
+            [row.updatedBy.firstName, row.updatedBy.lastName].filter(Boolean).join(' ') ||
+            row.updatedBy.email,
+        }
       : null;
     return {
       id: row.id,

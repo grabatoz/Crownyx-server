@@ -13,7 +13,7 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { diskStorage } from 'multer';
+import { diskStorage, memoryStorage } from 'multer';
 import { extname, join } from 'node:path';
 import { existsSync, mkdirSync, unlinkSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -104,6 +104,32 @@ export class CatalogueController {
     @CurrentUser() user?: { id: string; email?: string; firstName?: string; lastName?: string },
   ) {
     return this.catalogueService.create(dto, user);
+  }
+
+  /** CMS: bulk import from the first sheet of an Excel/CSV file (field name: `file`) */
+  @Post('bulk-import/sheet')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.EDITOR)
+  @UseInterceptors(
+    FileInterceptor('file', {
+      storage: memoryStorage(),
+      limits: { fileSize: 25 * 1024 * 1024 },
+    }),
+  )
+  bulkImportFromSheet(
+    @UploadedFile() file: Express.Multer.File,
+    @CurrentUser() user?: { id: string; email?: string; firstName?: string; lastName?: string },
+  ) {
+    if (!file?.buffer?.length) {
+      throw new BadRequestException(
+        'No file uploaded. Use field name "file" with an .xlsx, .xls, or .csv file.',
+      );
+    }
+    return this.catalogueService.bulkImportFromSpreadsheet(
+      file.buffer,
+      user,
+      file.originalname,
+    );
   }
 
   /** CMS: bulk import catalogue items (JSON body: array or { items: [...] }) */

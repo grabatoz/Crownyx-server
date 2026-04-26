@@ -1,0 +1,4 @@
+name,sku,price,catalogue,sub_catalogue,discount,brand,tagline,description,detailed_description,status,is_featured,has_detail_page,cta_link,spec_1,spec_2,spec_3_label,spec_3_value,ps_1_label,ps_1_value,ps_2_label,ps_2_value,key_1,key_2,fd_1_title,fd_1_description,fd_1_mode,fd_2_title,fd_2_description
+"Example Drill",EX-DRILL-1001,199.99,"Your catalogue title",,"5","Crown",Power done right,"A compact drill for daily use.","<p>Long HTML optional.</p>",PUBLISHED,yes,yes,https://example.com/buy,"Weight: 1.8 kg
+Voltage: 18V
+Chuck: 13 mm",Includes 2 batteries,"Warranty","24 months",Motor type,Brushless,No-load speed,0-1800 rpm,Key selling point 1,Another benefit,Block title 1,Block body text,imageText,Second block,More text,imageText

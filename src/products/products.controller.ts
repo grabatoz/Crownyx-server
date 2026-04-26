@@ -1,14 +1,19 @@
 import {
-  Controller,
-  Get,
-  Post,
+  BadRequestException,
   Body,
-  Patch,
-  Param,
+  Controller,
   Delete,
+  Get,
+  Param,
+  Patch,
+  Post,
   Query,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { memoryStorage } from 'multer';
 import { ProductsService } from './products.service';
 import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
@@ -31,6 +36,32 @@ export class ProductsController {
     @CurrentUser() user?: { id: string; email?: string; firstName?: string; lastName?: string },
   ) {
     return this.productsService.create(createProductDto, user);
+  }
+
+  /** CMS: bulk import from first sheet of an Excel workbook (field name: file) */
+  @Post('bulk-import')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.EDITOR)
+  @UseInterceptors(
+    FileInterceptor('file', {
+      storage: memoryStorage(),
+      limits: { fileSize: 25 * 1024 * 1024 },
+    }),
+  )
+  bulkImport(
+    @UploadedFile() file: Express.Multer.File,
+    @CurrentUser() user?: { id: string; email?: string; firstName?: string; lastName?: string },
+  ) {
+    if (!file?.buffer?.length) {
+      throw new BadRequestException(
+        'No file uploaded. Use field name "file" with an .xlsx or .xls workbook.',
+      );
+    }
+    return this.productsService.bulkImportFromExcelBuffer(
+      file.buffer,
+      user,
+      file.originalname,
+    );
   }
 
   /** CMS: list ALL products (ignores catalogue isActive) */

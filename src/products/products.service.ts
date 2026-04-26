@@ -8,8 +8,23 @@ import { AuditService } from '../activity/audit.service';
 import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
 import { Prisma } from '@prisma/client';
+import { BULK_CATALOGUE_ID_RE } from './bulk/bulk-import-patterns';
+import { parseFirstSheetToRows } from './bulk/parse-bulk-xlsx';
+import {
+  buildFeatureDetailsFromRow,
+  buildKeyFeaturesFromRow,
+  buildPspecsFromRow,
+  buildSpecsFromRow,
+  getCell,
+} from './bulk/map-row-parts';
 
 type AuditUser = { id: string; email?: string; firstName?: string; lastName?: string } | undefined;
+
+export type ProductBulkImportResult = {
+  created: number;
+  failed: number;
+  errors: { row: number; message: string }[];
+};
 
 @Injectable()
 export class ProductsService {
@@ -607,6 +622,246 @@ export class ProductsService {
     }
 
     return this.findOne(newProduct.id, true);
+  }
+
+  /**
+   * Import products from the first sheet of an .xlsx / .xls file.
+   * See `src/products/bulk/bulk-import-patterns.ts` and `docs/product-bulk-import.example.csv`.
+   */
+  async bulkImportFromExcelBuffer(
+    buffer: Buffer,
+    actor?: AuditUser,
+    originalname?: string,
+  ): Promise<ProductBulkImportResult> {
+    const sheetRows = parseFirstSheetToRows(buffer, originalname);
+    const out: ProductBulkImportResult = { created: 0, failed: 0, errors: [] };
+    const seenSkus = new Set<string>();
+
+    for (const { excelRow, cells } of sheetRows) {
+      const name = getCell(cells, 'name');
+      const sku = getCell(cells, 'sku');
+      if (!name && !sku) {
+        out.failed++;
+        out.errors.push({
+          row: excelRow,
+          message: 'Row has no name or sku; skipped.',
+        });
+        continue;
+      }
+      if (!name || !sku) {
+        out.failed++;
+        out.errors.push({ row: excelRow, message: 'name and sku are both required' });
+        continue;
+      }
+      const skuKey = sku.trim();
+      if (seenSkus.has(skuKey)) {
+        out.failed++;
+        out.errors.push({ row: excelRow, message: `Duplicate sku in this file: ${skuKey}` });
+        continue;
+      }
+      seenSkus.add(skuKey);
+
+      const catVal = getCell(cells, 'catalogue') || undefined;
+      const subVal = getCell(cells, 'sub_catalogue') || undefined;
+      if (!catVal && !subVal) {
+        out.failed++;
+        out.errors.push({
+          row: excelRow,
+          message: 'Set catalogue and/or sub_catalogue (id or title).',
+        });
+        continue;
+      }
+
+      try {
+        const { catalogueId, subCatalogueId } = await this.resolveCatalogueForBulk(
+          catVal,
+          subVal,
+        );
+
+        const st = this.parseStatusForBulk(getCell(cells, 'status'));
+        const priceStr = getCell(cells, 'price');
+        let price: number | null = null;
+        if (priceStr) {
+          const p = Number(priceStr);
+          if (Number.isNaN(p) || p < 0) {
+            out.failed++;
+            out.errors.push({ row: excelRow, message: 'Invalid price' });
+            continue;
+          }
+          price = p;
+        }
+
+        const discountS = getCell(cells, 'discount');
+        const discount = discountS ? Number(discountS) : 0;
+        if (discountS && (Number.isNaN(discount) || discount < 0 || discount > 100)) {
+          out.failed++;
+          out.errors.push({ row: excelRow, message: 'Invalid discount (use 0–100)' });
+          continue;
+        }
+
+        const specs = buildSpecsFromRow(cells);
+        const pspecs = buildPspecsFromRow(cells);
+        const keyFeatures = buildKeyFeaturesFromRow(cells);
+        const fdParts = buildFeatureDetailsFromRow(cells);
+
+        const isFeatured = this.parseOptionalBool(getCell(cells, 'is_featured'));
+        const hasDetailPage = this.parseOptionalBool(getCell(cells, 'has_detail_page'));
+        const cta = getCell(cells, 'cta_link') || undefined;
+
+        const createDto: CreateProductDto = {
+          name: name.trim(),
+          sku: skuKey,
+          price,
+          discount: discount || 0,
+          brand: getCell(cells, 'brand') || undefined,
+          tagline: getCell(cells, 'tagline') || undefined,
+          description: getCell(cells, 'description') || undefined,
+          detailedDescription: getCell(cells, 'detailed_description') || undefined,
+          status: st,
+          isFeatured: isFeatured !== undefined ? isFeatured : false,
+          hasDetailPage: hasDetailPage !== undefined ? hasDetailPage : true,
+          ctaLink: cta,
+          images: [],
+          specs: specs.length ? specs : undefined,
+          specifications: pspecs.length
+            ? pspecs.map((p, i) => ({ label: p.label, value: p.value, order: i }))
+            : undefined,
+          keyFeatures: keyFeatures.length ? keyFeatures : undefined,
+          featureDetails: undefined,
+        };
+
+        if (subCatalogueId) {
+          createDto.subCatalogueId = subCatalogueId;
+          createDto.catalogueId = undefined;
+        } else {
+          createDto.catalogueId = catalogueId ?? undefined;
+          createDto.subCatalogueId = undefined;
+        }
+
+        const created = await this.create(createDto, actor);
+        const id = (created as { id: string }).id;
+        if (fdParts.length) {
+          await this.prisma.productFeatureDetail.createMany({
+            data: fdParts.map((fd) => ({
+              productId: id,
+              mode: fd.mode,
+              title: fd.title ?? null,
+              description: fd.description ?? null,
+              image: null,
+              order: fd.order,
+            })),
+          });
+        }
+        out.created++;
+      } catch (err: unknown) {
+        out.failed++;
+        const e = err as { code?: string; message?: string; meta?: { target?: string[] } };
+        let message = e?.message || 'Unknown error';
+        if (e?.code === 'P2002') {
+          const target = (e as { meta?: { target?: string[] } })?.meta?.target;
+          const field = target?.[0] || 'field';
+          message = `Duplicate ${field} (conflicts with existing data or another row).`;
+        }
+        out.errors.push({ row: excelRow, message: String(message) });
+      }
+    }
+    return out;
+  }
+
+  private parseStatusForBulk(
+    s: string,
+  ): 'DRAFT' | 'PUBLISHED' | 'COMING_SOON' {
+    const t = s.trim().toUpperCase();
+    if (t === 'PUBLISHED' || t === 'DRAFT' || t === 'COMING_SOON') {
+      return t;
+    }
+    return 'DRAFT';
+  }
+
+  private parseOptionalBool(s: string): boolean | undefined {
+    const t = s.trim().toLowerCase();
+    if (!t) {
+      return undefined;
+    }
+    if (['1', 'y', 'yes', 'true'].includes(t)) {
+      return true;
+    }
+    if (['0', 'n', 'no', 'false'].includes(t)) {
+      return false;
+    }
+    return undefined;
+  }
+
+  /**
+   * Resolves by catalogue / sub id (UUID) or by title (case-insensitive).
+   * If `sub` is a title and multiple matches exist, the `catalogue` column must disambiguate.
+   */
+  private async resolveCatalogueForBulk(
+    catalogueVal?: string,
+    subVal?: string,
+  ): Promise<{ catalogueId: string | null; subCatalogueId: string | null }> {
+    const cat = catalogueVal?.trim() || '';
+    const sub = subVal?.trim() || '';
+    if (!cat && !sub) {
+      throw new BadRequestException('At least one of catalogue or sub_catalogue is required');
+    }
+    if (sub) {
+      if (BULK_CATALOGUE_ID_RE.test(sub)) {
+        return this.resolveCatalogueAssignment(undefined, sub);
+      }
+      if (cat) {
+        let parentId: string;
+        if (BULK_CATALOGUE_ID_RE.test(cat)) {
+          const c = await this.prisma.catalogueItem.findUnique({ where: { id: cat } });
+          if (!c) {
+            throw new NotFoundException(`Catalogue not found: ${cat}`);
+          }
+          parentId = c.id;
+        } else {
+          const c = await this.prisma.catalogueItem.findFirst({
+            where: { title: { equals: cat, mode: 'insensitive' } },
+          });
+          if (!c) {
+            throw new NotFoundException(`Catalogue not found: ${cat}`);
+          }
+          parentId = c.id;
+        }
+        const subRow = await this.prisma.subCatalogueItem.findFirst({
+          where: {
+            catalogueId: parentId,
+            title: { equals: sub, mode: 'insensitive' },
+          },
+        });
+        if (!subRow) {
+          throw new NotFoundException(
+            `Sub catalogue "${sub}" not found under the given catalogue`,
+          );
+        }
+        return { catalogueId: parentId, subCatalogueId: subRow.id };
+      }
+      const allSub = await this.prisma.subCatalogueItem.findMany({
+        where: { title: { equals: sub, mode: 'insensitive' } },
+      });
+      if (allSub.length === 0) {
+        throw new NotFoundException(`Sub catalogue not found: ${sub}`);
+      }
+      if (allSub.length > 1) {
+        throw new BadRequestException(
+          'Multiple sub catalogues use this title. Set the catalogue column to the parent (id or title) to disambiguate.',
+        );
+      }
+      return { catalogueId: allSub[0].catalogueId, subCatalogueId: allSub[0].id };
+    }
+    if (BULK_CATALOGUE_ID_RE.test(cat)) {
+      return this.resolveCatalogueAssignment(cat, undefined);
+    }
+    const c = await this.prisma.catalogueItem.findFirst({
+      where: { title: { equals: cat, mode: 'insensitive' } },
+    });
+    if (!c) {
+      throw new NotFoundException(`Catalogue not found: ${cat}`);
+    }
+    return { catalogueId: c.id, subCatalogueId: null };
   }
 
   private generateSlug(name: string): string {

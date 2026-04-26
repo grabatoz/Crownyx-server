@@ -1,0 +1,3 @@
+title,title_ar,description,cover_image,media_type,display_order,is_active
+"Sample catalogue row","عنوان","A short blurb.","",image,0,yes
+"Another collection","","","",video,1,yes
