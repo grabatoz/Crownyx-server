@@ -12,6 +12,29 @@ function isCsvFilename(name?: string): boolean {
   return !!name && name.toLowerCase().endsWith('.csv');
 }
 
+/** Excel in many locales exports CSV with `;` as the column delimiter; US uses `,`. */
+function detectCsvFieldSeparator(csvText: string): string | undefined {
+  const firstLine = csvText.split(/\r?\n/)[0] ?? '';
+  const inQuotes = { v: false };
+  let commas = 0;
+  let semicolons = 0;
+  for (let i = 0; i < firstLine.length; i++) {
+    const ch = firstLine[i];
+    if (ch === '"') {
+      if (firstLine[i + 1] === '"') {
+        i++;
+        continue;
+      }
+      inQuotes.v = !inQuotes.v;
+      continue;
+    }
+    if (inQuotes.v) continue;
+    if (ch === ',') commas += 1;
+    if (ch === ';') semicolons += 1;
+  }
+  return semicolons > commas ? ';' : undefined;
+}
+
 export type ParseFirstSheetOptions = {
   /** Max non-empty data rows (default: BULK_MAX_ROWS from product patterns) */
   maxDataRows?: number;
@@ -25,12 +48,14 @@ export function parseFirstSheetToRows(
   originalname?: string,
   options?: ParseFirstSheetOptions,
 ): BulkSheetRow[] {
-  const wb = isCsvFilename(originalname)
-    ? XLSX.read(
-        buffer.toString('utf8').replace(/^\uFEFF/, ''),
-        { type: 'string' },
-      )
-    : XLSX.read(buffer, { type: 'buffer' });
+  let wb: ReturnType<typeof XLSX.read>;
+  if (isCsvFilename(originalname)) {
+    const csvRaw = buffer.toString('utf8').replace(/^\uFEFF/, '');
+    const FS = detectCsvFieldSeparator(csvRaw);
+    wb = XLSX.read(csvRaw, { type: 'string', ...(FS ? { FS } : {}) });
+  } else {
+    wb = XLSX.read(buffer, { type: 'buffer' });
+  }
   const name = wb.SheetNames[0];
   if (!name) {
     throw new BadRequestException('The workbook has no sheets.');

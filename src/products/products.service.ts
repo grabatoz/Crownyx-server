@@ -13,8 +13,7 @@ import { parseFirstSheetToRows } from './bulk/parse-bulk-xlsx';
 import {
   buildFeatureDetailsFromRow,
   buildKeyFeaturesFromRow,
-  buildPspecsFromRow,
-  buildSpecsFromRow,
+  buildSpecificationsFromRow,
   getCell,
 } from './bulk/map-row-parts';
 
@@ -115,9 +114,10 @@ export class ProductsService {
         },
         attributes: {
           create: (createProductDto.specs || []).map((spec) => {
-            const [name, value] = spec.includes(':')
-              ? spec.split(':').map((s) => s.trim())
-              : ['Spec', spec];
+            const t = String(spec).trim();
+            const ci = t.indexOf(':');
+            const name = ci === -1 ? 'Spec' : t.slice(0, ci).trim() || 'Spec';
+            const value = ci === -1 ? t : t.slice(ci + 1).trim();
             return { name, value };
           }),
         },
@@ -461,9 +461,10 @@ export class ProductsService {
 
       await this.prisma.productAttribute.createMany({
         data: updateProductDto.specs.map((spec) => {
-          const [name, value] = spec.includes(':')
-            ? spec.split(':').map((s) => s.trim())
-            : ['Spec', spec];
+          const t = String(spec).trim();
+          const ci = t.indexOf(':');
+          const name = ci === -1 ? 'Spec' : t.slice(0, ci).trim() || 'Spec';
+          const value = ci === -1 ? t : t.slice(ci + 1).trim();
           return { productId: id, name, value };
         }),
       });
@@ -699,8 +700,7 @@ export class ProductsService {
           continue;
         }
 
-        const specs = buildSpecsFromRow(cells);
-        const pspecs = buildPspecsFromRow(cells);
+        const specifications = buildSpecificationsFromRow(cells);
         const keyFeatures = buildKeyFeaturesFromRow(cells);
         const fdParts = buildFeatureDetailsFromRow(cells);
 
@@ -722,10 +722,7 @@ export class ProductsService {
           hasDetailPage: hasDetailPage !== undefined ? hasDetailPage : true,
           ctaLink: cta,
           images: [],
-          specs: specs.length ? specs : undefined,
-          specifications: pspecs.length
-            ? pspecs.map((p, i) => ({ label: p.label, value: p.value, order: i }))
-            : undefined,
+          specifications: specifications.length ? specifications : undefined,
           keyFeatures: keyFeatures.length ? keyFeatures : undefined,
           featureDetails: undefined,
         };
