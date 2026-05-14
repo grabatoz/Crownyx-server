@@ -467,7 +467,7 @@ async function main() {
 
   for (const p of products) {
     const { images, attributes, featureDetails, specifications, features, catalogueId: catId, ...productData } = p;
-    const existing = await prisma.product.findUnique({ where: { sku: productData.sku } });
+    const existing = await prisma.product.findFirst({ where: { sku: productData.sku } });
     if (existing) {
       await prisma.productImage.deleteMany({ where: { productId: existing.id } });
       await prisma.productAttribute.deleteMany({ where: { productId: existing.id } });

@@ -71,16 +71,6 @@ export class ProductsService {
       createProductDto.subCatalogueId,
     );
 
-    // Check if SKU already exists
-    const existingProduct = await this.prisma.product.findUnique({
-      where: { sku: createProductDto.sku },
-    });
-
-    if (existingProduct) {
-      throw new BadRequestException('Product with this SKU already exists');
-    }
-
-    // Generate slug from name
     const slug = this.generateSlug(createProductDto.name);
 
     // Create product with related data
@@ -369,15 +359,6 @@ export class ProductsService {
       throw new NotFoundException('Product not found');
     }
 
-    if (updateProductDto.sku !== undefined && updateProductDto.sku !== product.sku) {
-      const existing = await this.prisma.product.findFirst({
-        where: { sku: updateProductDto.sku, id: { not: id } },
-      });
-      if (existing) {
-        throw new BadRequestException('Product with this SKU already exists');
-      }
-    }
-
     const catalogueUpdate =
       updateProductDto.catalogueId !== undefined ||
       updateProductDto.subCatalogueId !== undefined
@@ -636,7 +617,6 @@ export class ProductsService {
   ): Promise<ProductBulkImportResult> {
     const sheetRows = parseFirstSheetToRows(buffer, originalname);
     const out: ProductBulkImportResult = { created: 0, failed: 0, errors: [] };
-    const seenSkus = new Set<string>();
 
     for (const { excelRow, cells } of sheetRows) {
       const name = getCell(cells, 'name');
@@ -655,12 +635,6 @@ export class ProductsService {
         continue;
       }
       const skuKey = sku.trim();
-      if (seenSkus.has(skuKey)) {
-        out.failed++;
-        out.errors.push({ row: excelRow, message: `Duplicate sku in this file: ${skuKey}` });
-        continue;
-      }
-      seenSkus.add(skuKey);
 
       const catVal = getCell(cells, 'catalogue') || undefined;
       const subVal = getCell(cells, 'sub_catalogue') || undefined;

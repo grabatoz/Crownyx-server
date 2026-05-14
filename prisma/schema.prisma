@@ -106,7 +106,7 @@ model Product {
   tagline             String?
   description         String?
   detailedDescription String?         @db.Text // Rich text
-  sku                 String          @unique
+  sku                 String
   price               Decimal?        @db.Decimal(10, 2) // nullable for coming-soon products
   discount            Decimal         @default(0) @db.Decimal(5, 2) // Percentage
   brand               String?
