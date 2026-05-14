@@ -22,7 +22,7 @@ export const BULK_CATALOGUE_ID_RE =
  */
 export const BULK_FEATURE_DETAIL_RE = /^fd_(\d+)_(title|description|mode)$/;
 
-export const BULK_MAX_ROWS = 200;
+export const BULK_MAX_ROWS = 5000;
 
 /** Single-column conventions: attributes (key:value;key:value), key_features (string;string) */
 export const BULK_CORE_HEADERS = new Set([
