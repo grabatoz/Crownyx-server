@@ -2,8 +2,8 @@ import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestExpressApplication } from '@nestjs/platform-express';
-import { join } from 'path';
 import { AppModule } from './app.module';
+import { getStaticPublicRoots, getStaticUploadRoots } from './common/local-storage';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
@@ -13,14 +13,15 @@ async function bootstrap() {
   const apiPrefix = configService.get('API_PREFIX') || 'api/v1';
   const corsOriginEnv = configService.get('CORS_ORIGIN') || 'http://localhost:5173';
 
-  // Serve static files from project root uploads/ (same as media upload destination)
-  app.useStaticAssets(join(process.cwd(), 'uploads'), {
-    prefix: '/uploads/',
-  });
-  // Serve public assets (logo, etc.) for email templates
-  app.useStaticAssets(join(process.cwd(), 'public'), {
-    prefix: '/public/',
-  });
+  // Serve static files from all likely upload roots. This covers dev/prod cwd
+  // differences and accidental uploads/uploads extraction.
+  for (const root of getStaticUploadRoots()) {
+    app.useStaticAssets(root, { prefix: '/uploads/' });
+  }
+  // Serve public assets (logo, etc.) for email templates.
+  for (const root of getStaticPublicRoots()) {
+    app.useStaticAssets(root, { prefix: '/public/' });
+  }
 
   // Global prefix
   app.setGlobalPrefix(apiPrefix);

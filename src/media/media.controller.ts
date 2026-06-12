@@ -17,8 +17,8 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { UserRole } from '@prisma/client';
 import { diskStorage } from 'multer';
-import { extname, join } from 'path';
-import { existsSync, mkdirSync } from 'fs';
+import { extname } from 'path';
+import { ensureUploadsPath } from '../common/local-storage';
 
 @Controller('media')
 export class MediaController {
@@ -59,16 +59,17 @@ export class MediaController {
         if (isImage || isVideo || isPdf) {
           cb(null, true);
         } else {
-          cb(new BadRequestException(`File type ${file.mimetype} not allowed. Use image, video, or PDF.`), false);
+          cb(
+            new BadRequestException(
+              `File type ${file.mimetype} not allowed. Use image, video, or PDF.`,
+            ),
+            false,
+          );
         }
       },
       storage: diskStorage({
         destination: (req, file, cb) => {
-          const uploadPath = join(process.cwd(), 'uploads');
-          if (!existsSync(uploadPath)) {
-            mkdirSync(uploadPath, { recursive: true });
-          }
-          cb(null, uploadPath);
+          cb(null, ensureUploadsPath());
         },
         filename: (req, file, cb) => {
           const uniqueSuffix =

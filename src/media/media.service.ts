@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../common/prisma/prisma.service';
 import { unlink } from 'fs/promises';
 import { join } from 'path';
+import { getUploadsPath } from '../common/local-storage';
 
 @Injectable()
 export class MediaService {
@@ -111,7 +112,7 @@ export class MediaService {
     }
     if (relativePath.startsWith('/')) relativePath = relativePath.slice(1);
     if (relativePath.startsWith('uploads/')) {
-      const filePath = join(process.cwd(), relativePath);
+      const filePath = join(getUploadsPath(), relativePath.replace(/^uploads\//, ''));
       try {
         await unlink(filePath);
       } catch {
