@@ -34,8 +34,36 @@ export class AnalyticsService {
   private getClient(): BetaAnalyticsDataClient {
     if (!this.client) {
       const credPath = this.config.get<string>('GOOGLE_APPLICATION_CREDENTIALS');
-      const absPath = credPath?.startsWith('/') ? credPath : credPath ? join(process.cwd(), credPath) : null;
-      const keyFilename = absPath && existsSync(absPath) ? absPath : undefined;
+      let keyFilename: string | undefined;
+
+      if (credPath) {
+        if (credPath.startsWith('/')) {
+          keyFilename = credPath;
+        } else {
+          // Check standard locations for relative paths:
+          const pathsToTry = [
+            join(process.cwd(), credPath),
+            join(process.cwd(), '..', credPath),
+            join(process.cwd(), '../..', credPath),
+            join(__dirname, '../..', credPath),
+            join(__dirname, '../../..', credPath),
+          ];
+
+          for (const p of pathsToTry) {
+            if (existsSync(p)) {
+              keyFilename = p;
+              break;
+            }
+          }
+        }
+      }
+
+      if (keyFilename) {
+        // Set the environment variable to the absolute path so that Google's internal
+        // auth library resolves it correctly, even if it falls back to the env variable.
+        process.env.GOOGLE_APPLICATION_CREDENTIALS = keyFilename;
+      }
+
       this.client = new BetaAnalyticsDataClient(keyFilename ? { keyFilename } : {});
     }
     return this.client;
