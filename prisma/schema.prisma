@@ -119,6 +119,17 @@ model Product {
   ctaLink             String?         @map("cta_link") // Optional CTA URL for "View product", "Buy now", etc.
   status              ProductStatus   @default(DRAFT)
   slug                String          @unique
+  isActive            Boolean         @default(true) @map("is_active")
+  canPurchase         Boolean         @default(true) @map("can_purchase")
+  showStockOut        Boolean         @default(true) @map("show_stock_out")
+  refundable          Boolean         @default(true) @map("refundable")
+  hideFromShop        Boolean         @default(false) @map("hide_from_shop")
+  variationLabel      String?         @map("variation_label")
+  variationLayout     String          @default("BUTTONS") @map("variation_layout")
+  modelLabel          String?         @map("model_label")
+  modelLayout         String          @default("BUTTONS") @map("model_layout")
+  colorLayout         String          @default("CARDS") @map("color_layout")
+  osLayout            String          @default("BUTTONS") @map("os_layout")
   createdAt           DateTime        @default(now())
   updatedAt           DateTime        @updatedAt
   createdById         String?         @map("created_by_id")
@@ -138,6 +149,12 @@ model Product {
   keyFeatures         ProductKeyFeature[]
   features            ProductFeature[]
   featuredProduct     FeaturedProduct?
+  variations          ProductVariation[] @relation("ProductToVariations")
+  linkedVariations    ProductVariation[] @relation("LinkedProductToVariations")
+  models              ProductModelVariation[] @relation("ProductToModels")
+  linkedModels        ProductModelVariation[] @relation("LinkedProductToModels")
+  colors              ProductColorVariation[]
+  osOptions           ProductOsVariation[]
 
   @@map("products")
 }
@@ -591,4 +608,62 @@ model AuditLog {
 enum AuditAction {
   CREATED
   UPDATED
+}
+
+// Product Variations
+model ProductVariation {
+  id              String   @id @default(uuid())
+  productId       String   @map("product_id")
+  label           String
+  linkedProductId String   @map("linked_product_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  product         Product  @relation("ProductToVariations", fields: [productId], references: [id], onDelete: Cascade)
+  linkedProduct   Product  @relation("LinkedProductToVariations", fields: [linkedProductId], references: [id], onDelete: Cascade)
+
+  @@map("product_variations")
+}
+
+// Available Models
+model ProductModelVariation {
+  id              String   @id @default(uuid())
+  productId       String   @map("product_id")
+  label           String
+  linkedProductId String   @map("linked_product_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  product         Product  @relation("ProductToModels", fields: [productId], references: [id], onDelete: Cascade)
+  linkedProduct   Product  @relation("LinkedProductToModels", fields: [linkedProductId], references: [id], onDelete: Cascade)
+
+  @@map("product_model_variations")
+}
+
+// Color Variations
+model ProductColorVariation {
+  id        String   @id @default(uuid())
+  productId String   @map("product_id")
+  color     String
+  image     String?
+  price     Decimal? @db.Decimal(10, 2)
+  stock     Int      @default(0)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@map("product_color_variations")
+}
+
+// OS Variations
+model ProductOsVariation {
+  id        String   @id @default(uuid())
+  productId String   @map("product_id")
+  name      String
+  image     String?
+  price     Decimal? @db.Decimal(10, 2)
+  stock     Int      @default(0)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@map("product_os_variations")
 }

@@ -30,25 +30,66 @@ export class ProductsService {
   constructor(
     private prisma: PrismaService,
     private auditService: AuditService,
-  ) {}
+  ) { }
 
-  /** Ensure price, discount, rating are plain numbers; keyFeatures as string[] */
   private serializeProduct<T extends {
     price?: unknown;
     discount?: unknown;
     rating?: unknown;
     keyFeatures?: Array<{ value: string; order?: number }>;
+    colors?: Array<{ price?: unknown }>;
+    osOptions?: Array<{ price?: unknown }>;
+    variations?: Array<{ linkedProduct?: any }>;
+    models?: Array<{ linkedProduct?: any }>;
   }>(product: T): Omit<T, 'keyFeatures'> & { keyFeatures: string[] } {
     const kf = product.keyFeatures;
     const keyFeatures = Array.isArray(kf)
       ? [...kf].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)).map((x) => x.value)
       : [];
+    const colors = Array.isArray((product as any).colors)
+      ? (product as any).colors.map((c) => ({
+        ...c,
+        price: c.price != null ? Number(c.price) : null,
+      }))
+      : undefined;
+    const osOptions = Array.isArray((product as any).osOptions)
+      ? (product as any).osOptions.map((o) => ({
+        ...o,
+        price: o.price != null ? Number(o.price) : null,
+      }))
+      : undefined;
+    const variations = Array.isArray((product as any).variations)
+      ? (product as any).variations.map((v) => {
+        if (v.linkedProduct) {
+          return {
+            ...v,
+            linkedProduct: this.serializeProduct(v.linkedProduct),
+          };
+        }
+        return v;
+      })
+      : undefined;
+    const models = Array.isArray((product as any).models)
+      ? (product as any).models.map((m) => {
+        if (m.linkedProduct) {
+          return {
+            ...m,
+            linkedProduct: this.serializeProduct(m.linkedProduct),
+          };
+        }
+        return m;
+      })
+      : undefined;
     return {
       ...product,
       price: product.price != null ? Number(product.price) : product.price,
       discount: product.discount != null ? Number(product.discount) : product.discount,
       rating: product.rating != null ? Number(product.rating) : product.rating,
       keyFeatures,
+      ...(colors && { colors }),
+      ...(osOptions && { osOptions }),
+      ...(variations && { variations }),
+      ...(models && { models }),
     };
   }
 
@@ -95,6 +136,17 @@ export class ProductsService {
         slug,
         createdById: actor?.id,
         updatedById: actor?.id,
+        isActive: createProductDto.isActive ?? true,
+        canPurchase: createProductDto.canPurchase ?? true,
+        showStockOut: createProductDto.showStockOut ?? true,
+        refundable: createProductDto.refundable ?? true,
+        hideFromShop: createProductDto.hideFromShop ?? false,
+        variationLabel: createProductDto.variationLabel || null,
+        variationLayout: createProductDto.variationLayout || 'BUTTONS',
+        modelLabel: createProductDto.modelLabel || null,
+        modelLayout: createProductDto.modelLayout || 'BUTTONS',
+        colorLayout: createProductDto.colorLayout || 'CARDS',
+        osLayout: createProductDto.osLayout || 'BUTTONS',
         images: {
           create: (createProductDto.images || []).map((url, index) => ({
             url,
@@ -133,6 +185,34 @@ export class ProductsService {
             order: i,
           })),
         },
+        variations: {
+          create: (createProductDto.variations || []).map((v) => ({
+            label: v.label,
+            linkedProductId: v.linkedProductId,
+          })),
+        },
+        models: {
+          create: (createProductDto.models || []).map((m) => ({
+            label: m.label,
+            linkedProductId: m.linkedProductId,
+          })),
+        },
+        colors: {
+          create: (createProductDto.colors || []).map((c) => ({
+            color: c.color,
+            image: c.image || null,
+            price: c.price != null ? c.price : null,
+            stock: c.stock ?? 0,
+          })),
+        },
+        osOptions: {
+          create: (createProductDto.osOptions || []).map((o) => ({
+            name: o.name,
+            image: o.image || null,
+            price: o.price != null ? o.price : null,
+            stock: o.stock ?? 0,
+          })),
+        },
       },
       include: {
         catalogue: { select: { id: true, title: true, titleAr: true } },
@@ -149,6 +229,32 @@ export class ProductsService {
         featureDetails: true,
         specifications: true,
         keyFeatures: true,
+        variations: {
+          include: {
+            linkedProduct: {
+              select: {
+                id: true,
+                name: true,
+                slug: true,
+                images: { orderBy: { order: 'asc' }, take: 1 },
+              },
+            },
+          },
+        },
+        models: {
+          include: {
+            linkedProduct: {
+              select: {
+                id: true,
+                name: true,
+                slug: true,
+                images: { orderBy: { order: 'asc' }, take: 1 },
+              },
+            },
+          },
+        },
+        colors: true,
+        osOptions: true,
         createdBy: { select: { id: true, email: true, firstName: true, lastName: true } },
         updatedBy: { select: { id: true, email: true, firstName: true, lastName: true } },
         _count: { select: { reviews: true } },
@@ -203,9 +309,10 @@ export class ProductsService {
       andConditions.push({ status: query.status as 'DRAFT' | 'PUBLISHED' | 'COMING_SOON' });
     }
 
-    // Public API: filter by PUBLISHED or COMING_SOON
+    // Public API: filter by PUBLISHED or COMING_SOON and hideFromShop: false
     if (!query.isAdmin) {
       andConditions.push({ status: { in: ['PUBLISHED', 'COMING_SOON'] } });
+      andConditions.push({ hideFromShop: false });
     }
 
     if (query.isFeatured !== undefined) {
@@ -310,6 +417,126 @@ export class ProductsService {
         keyFeatures: {
           orderBy: { order: 'asc' },
         },
+        variations: {
+          include: {
+            linkedProduct: {
+              select: {
+                id: true,
+                name: true,
+                slug: true,
+                price: true,
+                discount: true,
+                status: true,
+                canPurchase: true,
+                showStockOut: true,
+                images: { orderBy: { order: 'asc' }, take: 1 },
+                colors: true,
+                osOptions: true,
+              },
+            },
+          },
+        },
+        linkedVariations: {
+          include: {
+            product: {
+              select: {
+                id: true,
+                name: true,
+                slug: true,
+                price: true,
+                discount: true,
+                status: true,
+                canPurchase: true,
+                showStockOut: true,
+                variationLabel: true,
+                variationLayout: true,
+                images: { orderBy: { order: 'asc' }, take: 1 },
+                colors: true,
+                osOptions: true,
+                variations: {
+                  include: {
+                    linkedProduct: {
+                      select: {
+                        id: true,
+                        name: true,
+                        slug: true,
+                        price: true,
+                        discount: true,
+                        status: true,
+                        canPurchase: true,
+                        showStockOut: true,
+                        images: { orderBy: { order: 'asc' }, take: 1 },
+                        colors: true,
+                        osOptions: true,
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+        models: {
+          include: {
+            linkedProduct: {
+              select: {
+                id: true,
+                name: true,
+                slug: true,
+                price: true,
+                discount: true,
+                status: true,
+                canPurchase: true,
+                showStockOut: true,
+                images: { orderBy: { order: 'asc' }, take: 1 },
+                colors: true,
+                osOptions: true,
+              },
+            },
+          },
+        },
+        linkedModels: {
+          include: {
+            product: {
+              select: {
+                id: true,
+                name: true,
+                slug: true,
+                price: true,
+                discount: true,
+                status: true,
+                canPurchase: true,
+                showStockOut: true,
+                modelLabel: true,
+                modelLayout: true,
+                images: { orderBy: { order: 'asc' }, take: 1 },
+                colors: true,
+                osOptions: true,
+                models: {
+                  include: {
+                    linkedProduct: {
+                      select: {
+                        id: true,
+                        name: true,
+                        slug: true,
+                        price: true,
+                        discount: true,
+                        status: true,
+                        canPurchase: true,
+                        showStockOut: true,
+                        images: { orderBy: { order: 'asc' }, take: 1 },
+                        colors: true,
+                        osOptions: true,
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+        colors: true,
+        osOptions: true,
         reviews: {
           where: { status: 'APPROVED' },
           include: {
@@ -346,8 +573,136 @@ export class ProductsService {
       }
     }
 
-    const audit = this.includeAuditUser(product);
-    return { ...this.serializeProduct(product), createdBy: audit.createdBy, updatedBy: audit.updatedBy };
+    // Resolve variations & models bidirectionally
+    let variationLabel = product.variationLabel;
+    let variationLayout = product.variationLayout;
+    let modelLabel = product.modelLabel;
+    let modelLayout = product.modelLayout;
+
+    const resolvedVariations: any[] = [...(product.variations || [])];
+    if ((product as any).linkedVariations && (product as any).linkedVariations.length > 0) {
+      for (const lv of (product as any).linkedVariations) {
+        if (!variationLabel) {
+          variationLabel = lv.label; // Label of this linked product as defined by the parent
+        }
+        if (lv.product) {
+          // Always inherit variation layout configuration from the parent product
+          variationLayout = lv.product.variationLayout;
+          // Add parent itself as a variation option
+          resolvedVariations.push({
+            id: lv.id,
+            label: lv.product.variationLabel || 'Current',
+            linkedProductId: lv.product.id,
+            linkedProduct: {
+              id: lv.product.id,
+              name: lv.product.name,
+              slug: lv.product.slug,
+              price: lv.product.price,
+              discount: lv.product.discount,
+              status: lv.product.status,
+              canPurchase: lv.product.canPurchase,
+              showStockOut: lv.product.showStockOut,
+              images: lv.product.images,
+              colors: lv.product.colors,
+              osOptions: lv.product.osOptions,
+            },
+          });
+
+          // Add parent's other children as variation options
+          if (lv.product.variations) {
+            for (const sv of lv.product.variations) {
+              if (sv.linkedProductId !== product.id) {
+                resolvedVariations.push({
+                  id: sv.id,
+                  label: sv.label,
+                  linkedProductId: sv.linkedProductId,
+                  linkedProduct: sv.linkedProduct,
+                });
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // Deduplicate resolvedVariations by linkedProductId
+    const seenVar = new Set<string>();
+    const finalVariations: any[] = [];
+    for (const v of resolvedVariations) {
+      if (v.linkedProductId && v.linkedProductId !== product.id && !seenVar.has(v.linkedProductId)) {
+        seenVar.add(v.linkedProductId);
+        finalVariations.push(v);
+      }
+    }
+
+    const resolvedModels: any[] = [...(product.models || [])];
+    if ((product as any).linkedModels && (product as any).linkedModels.length > 0) {
+      for (const lm of (product as any).linkedModels) {
+        if (!modelLabel) {
+          modelLabel = lm.label; // Label of this linked product as defined by the parent
+        }
+        if (lm.product) {
+          // Always inherit model layout configuration from the parent product
+          modelLayout = lm.product.modelLayout;
+          // Add parent itself as a model option
+          resolvedModels.push({
+            id: lm.id,
+            label: lm.product.modelLabel || 'Current',
+            linkedProductId: lm.product.id,
+            linkedProduct: {
+              id: lm.product.id,
+              name: lm.product.name,
+              slug: lm.product.slug,
+              price: lm.product.price,
+              discount: lm.product.discount,
+              status: lm.product.status,
+              canPurchase: lm.product.canPurchase,
+              showStockOut: lm.product.showStockOut,
+              images: lm.product.images,
+              colors: lm.product.colors,
+              osOptions: lm.product.osOptions,
+            },
+          });
+
+          // Add parent's other children as model options
+          if (lm.product.models) {
+            for (const sm of lm.product.models) {
+              if (sm.linkedProductId !== product.id) {
+                resolvedModels.push({
+                  id: sm.id,
+                  label: sm.label,
+                  linkedProductId: sm.linkedProductId,
+                  linkedProduct: sm.linkedProduct,
+                });
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // Deduplicate resolvedModels by linkedProductId
+    const seenMod = new Set<string>();
+    const finalModels: any[] = [];
+    for (const m of resolvedModels) {
+      if (m.linkedProductId && m.linkedProductId !== product.id && !seenMod.has(m.linkedProductId)) {
+        seenMod.add(m.linkedProductId);
+        finalModels.push(m);
+      }
+    }
+
+    const enrichedProduct = {
+      ...product,
+      variationLabel,
+      variationLayout,
+      modelLabel,
+      modelLayout,
+      variations: finalVariations,
+      models: finalModels,
+    };
+
+    const audit = this.includeAuditUser(enrichedProduct);
+    return { ...this.serializeProduct(enrichedProduct), createdBy: audit.createdBy, updatedBy: audit.updatedBy };
   }
 
   async update(id: string, updateProductDto: UpdateProductDto, actor?: AuditUser) {
@@ -361,11 +716,11 @@ export class ProductsService {
 
     const catalogueUpdate =
       updateProductDto.catalogueId !== undefined ||
-      updateProductDto.subCatalogueId !== undefined
+        updateProductDto.subCatalogueId !== undefined
         ? await this.resolveCatalogueAssignment(
-            updateProductDto.catalogueId,
-            updateProductDto.subCatalogueId,
-          )
+          updateProductDto.catalogueId,
+          updateProductDto.subCatalogueId,
+        )
         : null;
 
     // Generate new slug if name changed
@@ -404,6 +759,17 @@ export class ProductsService {
         status: updateProductDto.status,
         slug,
         updatedById: actor?.id,
+        ...(updateProductDto.isActive !== undefined && { isActive: updateProductDto.isActive }),
+        ...(updateProductDto.canPurchase !== undefined && { canPurchase: updateProductDto.canPurchase }),
+        ...(updateProductDto.showStockOut !== undefined && { showStockOut: updateProductDto.showStockOut }),
+        ...(updateProductDto.refundable !== undefined && { refundable: updateProductDto.refundable }),
+        ...(updateProductDto.hideFromShop !== undefined && { hideFromShop: updateProductDto.hideFromShop }),
+        ...(updateProductDto.variationLabel !== undefined && { variationLabel: updateProductDto.variationLabel }),
+        ...(updateProductDto.variationLayout !== undefined && { variationLayout: updateProductDto.variationLayout }),
+        ...(updateProductDto.modelLabel !== undefined && { modelLabel: updateProductDto.modelLabel }),
+        ...(updateProductDto.modelLayout !== undefined && { modelLayout: updateProductDto.modelLayout }),
+        ...(updateProductDto.colorLayout !== undefined && { colorLayout: updateProductDto.colorLayout }),
+        ...(updateProductDto.osLayout !== undefined && { osLayout: updateProductDto.osLayout }),
       },
     });
 
@@ -500,6 +866,70 @@ export class ProductsService {
       });
     }
 
+    // Update variations if provided
+    if (updateProductDto.variations !== undefined) {
+      await this.prisma.productVariation.deleteMany({
+        where: { productId: id },
+      });
+
+      await this.prisma.productVariation.createMany({
+        data: updateProductDto.variations.map((v) => ({
+          productId: id,
+          label: v.label,
+          linkedProductId: v.linkedProductId,
+        })),
+      });
+    }
+
+    // Update models if provided
+    if (updateProductDto.models !== undefined) {
+      await this.prisma.productModelVariation.deleteMany({
+        where: { productId: id },
+      });
+
+      await this.prisma.productModelVariation.createMany({
+        data: updateProductDto.models.map((m) => ({
+          productId: id,
+          label: m.label,
+          linkedProductId: m.linkedProductId,
+        })),
+      });
+    }
+
+    // Update colors if provided
+    if (updateProductDto.colors !== undefined) {
+      await this.prisma.productColorVariation.deleteMany({
+        where: { productId: id },
+      });
+
+      await this.prisma.productColorVariation.createMany({
+        data: updateProductDto.colors.map((c) => ({
+          productId: id,
+          color: c.color,
+          image: c.image || null,
+          price: c.price != null ? c.price : null,
+          stock: c.stock ?? 0,
+        })),
+      });
+    }
+
+    // Update OS options if provided
+    if (updateProductDto.osOptions !== undefined) {
+      await this.prisma.productOsVariation.deleteMany({
+        where: { productId: id },
+      });
+
+      await this.prisma.productOsVariation.createMany({
+        data: updateProductDto.osOptions.map((o) => ({
+          productId: id,
+          name: o.name,
+          image: o.image || null,
+          price: o.price != null ? o.price : null,
+          stock: o.stock ?? 0,
+        })),
+      });
+    }
+
     return this.findOne(id, true);
   }
 
@@ -539,6 +969,17 @@ export class ProductsService {
         ctaLink: product.ctaLink ?? null,
         status: 'DRAFT',
         slug: `${product.slug}-copy-${Date.now()}`,
+        isActive: product.isActive,
+        canPurchase: product.canPurchase,
+        showStockOut: product.showStockOut,
+        refundable: product.refundable,
+        hideFromShop: product.hideFromShop,
+        variationLabel: product.variationLabel,
+        variationLayout: product.variationLayout,
+        modelLabel: product.modelLabel,
+        modelLayout: product.modelLayout,
+        colorLayout: product.colorLayout,
+        osLayout: product.osLayout,
       },
     });
 
@@ -599,6 +1040,54 @@ export class ProductsService {
           productId: newProduct.id,
           value: val,
           order: i,
+        })),
+      });
+    }
+
+    // Copy variations
+    if (product.variations && product.variations.length > 0) {
+      await this.prisma.productVariation.createMany({
+        data: product.variations.map((v) => ({
+          productId: newProduct.id,
+          label: v.label,
+          linkedProductId: v.linkedProductId,
+        })),
+      });
+    }
+
+    // Copy models
+    if (product.models && product.models.length > 0) {
+      await this.prisma.productModelVariation.createMany({
+        data: product.models.map((m) => ({
+          productId: newProduct.id,
+          label: m.label,
+          linkedProductId: m.linkedProductId,
+        })),
+      });
+    }
+
+    // Copy colors
+    if (product.colors && product.colors.length > 0) {
+      await this.prisma.productColorVariation.createMany({
+        data: product.colors.map((c) => ({
+          productId: newProduct.id,
+          color: c.color,
+          image: c.image,
+          price: c.price,
+          stock: c.stock,
+        })),
+      });
+    }
+
+    // Copy OS options
+    if (product.osOptions && product.osOptions.length > 0) {
+      await this.prisma.productOsVariation.createMany({
+        data: product.osOptions.map((o) => ({
+          productId: newProduct.id,
+          name: o.name,
+          image: o.image,
+          price: o.price,
+          stock: o.stock,
         })),
       });
     }

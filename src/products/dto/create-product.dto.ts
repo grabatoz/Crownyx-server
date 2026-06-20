@@ -48,6 +48,62 @@ class SpecificationDto {
   order?: number;
 }
 
+class ProductVariationDto {
+  @IsString()
+  label: string;
+
+  @IsString()
+  linkedProductId: string;
+}
+
+class ProductModelVariationDto {
+  @IsString()
+  label: string;
+
+  @IsString()
+  linkedProductId: string;
+}
+
+class ProductColorVariationDto {
+  @IsString()
+  color: string;
+
+  @IsOptional()
+  @IsString()
+  image?: string | null;
+
+  @IsOptional()
+  @ValidateIf((_, v) => v != null)
+  @IsNumber()
+  @Min(0)
+  price?: number | null;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  stock?: number;
+}
+
+class ProductOsVariationDto {
+  @IsString()
+  name: string;
+
+  @IsOptional()
+  @IsString()
+  image?: string | null;
+
+  @IsOptional()
+  @ValidateIf((_, v) => v != null)
+  @IsNumber()
+  @Min(0)
+  price?: number | null;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  stock?: number;
+}
+
 export class CreateProductDto {
   @IsString()
   name: string;
@@ -135,4 +191,76 @@ export class CreateProductDto {
   @IsArray()
   @IsString({ each: true })
   keyFeatures?: string[];
+
+  @IsOptional()
+  @IsBoolean()
+  isActive?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  canPurchase?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  showStockOut?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  refundable?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  hideFromShop?: boolean;
+
+  @IsOptional()
+  @IsString()
+  variationLabel?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @IsIn(['BUTTONS', 'CARDS'])
+  variationLayout?: string;
+
+  @IsOptional()
+  @IsString()
+  modelLabel?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @IsIn(['BUTTONS', 'CARDS'])
+  modelLayout?: string;
+
+  @IsOptional()
+  @IsString()
+  @IsIn(['BUTTONS', 'CARDS'])
+  colorLayout?: string;
+
+  @IsOptional()
+  @IsString()
+  @IsIn(['BUTTONS', 'CARDS'])
+  osLayout?: string;
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => ProductVariationDto)
+  variations?: ProductVariationDto[];
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => ProductModelVariationDto)
+  models?: ProductModelVariationDto[];
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => ProductColorVariationDto)
+  colors?: ProductColorVariationDto[];
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => ProductOsVariationDto)
+  osOptions?: ProductOsVariationDto[];
 }
