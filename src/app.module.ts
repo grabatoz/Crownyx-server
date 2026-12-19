@@ -23,6 +23,7 @@ import { ActivityModule } from './activity/activity.module';
 import { AnalyticsModule } from './analytics/analytics.module';
 import { MailModule } from './mail/mail.module';
 import { ContactModule } from './contact/contact.module';
+import { RetailPartnersModule } from './retail-partners/retail-partners.module';
 
 @Module({
   imports: [
@@ -49,6 +50,7 @@ import { ContactModule } from './contact/contact.module';
     ActivityModule,
     AnalyticsModule,
     ContactModule,
+    RetailPartnersModule,
   ],
   controllers: [AppController],
   providers: [
