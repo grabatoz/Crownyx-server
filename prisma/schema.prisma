@@ -36,6 +36,8 @@ model User {
   subCatalogueItemsUpdated SubCatalogueItem[] @relation("SubCatalogueUpdatedBy")
   carouselSlidesCreated CarouselSlide[]  @relation("CarouselCreatedBy")
   carouselSlidesUpdated CarouselSlide[]  @relation("CarouselUpdatedBy")
+  retailPartnersCreated RetailPartner[]  @relation("RetailPartnerCreatedBy")
+  retailPartnersUpdated RetailPartner[]  @relation("RetailPartnerUpdatedBy")
   reviewsCreatedBy    Review[]          @relation("ReviewCreatedBy")
   reviewsUpdatedBy    Review[]          @relation("ReviewUpdatedBy")
 
@@ -515,6 +517,27 @@ model CarouselSlide {
 enum CarouselMediaType {
   IMAGE
   VIDEO
+}
+
+// Retail partners shown in the landing "Available at" section (Amazon, Noon, ...)
+model RetailPartner {
+  id              String   @id @default(uuid())
+  name            String
+  logoUrl         String   @map("logo_url")
+  linkUrl         String   @map("link_url")
+  backgroundColor String   @default("#ffffff") @map("background_color")
+  logoFit         String   @default("contain") @map("logo_fit") // contain | cover
+  displayOrder    Int      @default(0) @map("display_order")
+  isActive        Boolean  @default(true) @map("is_active")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+  createdById     String?  @map("created_by_id")
+  updatedById     String?  @map("updated_by_id")
+
+  createdBy       User?    @relation("RetailPartnerCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy       User?    @relation("RetailPartnerUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@map("retail_partners")
 }
 
 // Catalogue items for landing page
