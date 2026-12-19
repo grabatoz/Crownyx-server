@@ -144,6 +144,50 @@ async function main() {
   }
   console.log('✅ Created carousel slides:', carouselSlides.length);
 
+  // Retail partners for the landing "Available at" section
+  const retailPartners = [
+    {
+      id: 'seed-retail-partner-amazon',
+      name: 'Amazon',
+      logoUrl: '/public/partners/amazon-logo.png',
+      linkUrl:
+        'https://www.amazon.ae/stores/CROWNYX/page/D39BB82E-DD09-42C5-BB73-C9822545CE83?lp_asin=B0GZW6LXXC&ref_=ast_bln',
+      backgroundColor: '#ffffff',
+      logoFit: 'contain',
+      displayOrder: 0,
+      isActive: true,
+    },
+    {
+      id: 'seed-retail-partner-noon',
+      name: 'Noon',
+      logoUrl: '/public/partners/noon-logo.png',
+      linkUrl: 'https://www.noon.com/uae-en/~crownyx/',
+      backgroundColor: '#fcec00',
+      logoFit: 'cover',
+      displayOrder: 1,
+      isActive: true,
+    },
+    {
+      id: 'seed-retail-partner-microless',
+      name: 'Microless',
+      logoUrl: '/public/partners/microless-logo.svg',
+      linkUrl: 'https://uae.microless.com/search/?query=CROWNYX',
+      backgroundColor: '#ffffff',
+      logoFit: 'contain',
+      displayOrder: 2,
+      isActive: true,
+    },
+  ];
+
+  for (const partner of retailPartners) {
+    await prisma.retailPartner.upsert({
+      where: { id: partner.id },
+      update: {},
+      create: partner,
+    });
+  }
+  console.log('✅ Created retail partners:', retailPartners.length);
+
   // Catalogue items (for product grouping on landing)
   const catalogueItems = [
     {
